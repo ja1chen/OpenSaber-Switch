@@ -1,7 +1,8 @@
 extends Node
-## NXMotion adapter; frozen validation/mapping with immediate session recenter.
+## NXMotion adapter; validated mapping and experimental relative gyro pose.
 ## L/R manually recenter one hand. Entering/resuming gameplay recenters both.
-## No synthetic poses, positional tracking, three-action fitting, or disk logging.
+## No synthetic sensor inputs, positional tracking or three-action fitting.
+## Motion diagnostics observe inputs in RAM and save at non-playing boundaries.
 ## Configure custom_user_dir_name="GodotNXProbe" to reuse v0.4 profiles.
 ## Consumers MUST drop sweep history when side_status(side).revision changes,
 ## or on pose_reset. A newly ready pose starts a new sweep, never joins the old one.
@@ -12,6 +13,8 @@ const MotionState = preload("res://motion_state.gd")
 const MotionRuntime = preload("res://switch_adapter/immediate_motion_runtime.gd")
 const ProfileStore = preload("res://motion_profile_store.gd")
 const Mapper = preload("res://orientation_mapper.gd")
+const Diagnostics = preload("res://switch_adapter/motion_diagnostics.gd")
+const PoseTracker = preload("res://switch_adapter/gyro_pose_tracker.gd")
 const SIDES := ["left", "right"]
 const INVALID_POSE := Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 const MAX_PENDING_EVENTS := 256
@@ -28,17 +31,40 @@ var _pause_reasons: Dictionary = {}
 var _revisions: Dictionary = {"left": 0, "right": 0}
 var _continuity: Dictionary = {}
 var _events: Array[String] = []
+var _diagnostics = Diagnostics.new()
+var _diagnostic_has_stream := false
+var _diagnostic_dirty := false
+var _last_diagnostic_save: Dictionary = {}
+var _native_snapshot_ms: Variant = null
+var _poll_interval_ms: Variant = null
+var _last_polled_frame := -1
+var gyro_pose_enabled := true
+var _pose_tracker = PoseTracker.new()
+var _tracked_poses: Dictionary = {}
 
 
 func _ready() -> void:
-	# Poll before ordinary scene updates without changing the parent's pause mode.
+	# NXMotion refreshes before Main::iteration; physics precedes idle callbacks.
+	# Consume it before the bridge (-90), then the saber/sweep (0). Idle-only
+	# polling leaves every physics update one native frame behind.
 	process_priority = -100
+	process_physics_priority = -100
 	_initialize_adapter()
 	_poll_motion()
 
 
 func _process(_delta: float) -> void:
-	if _pause_reasons.is_empty():
+	_poll_frame()
+
+
+func _physics_process(_delta: float) -> void:
+	_poll_frame()
+
+
+func _poll_frame() -> void:
+	# Keep idle polling for frames without a physics tick. Catch-up physics
+	# ticks reuse one native snapshot; never integrate or serialize it twice.
+	if _pause_reasons.is_empty() and _last_polled_frame != Engine.get_process_frames():
 		_poll_motion()
 
 
@@ -48,7 +74,7 @@ func _initialize_adapter() -> void:
 	_initialized = true
 	if Engine.has_singleton("NXMotion"):
 		_backend = Engine.get_singleton("NXMotion")
-	# Startup is strictly read-only. No neutral is ever loaded or persisted.
+	# Profiles are read-only at startup. Diagnostic neutrals are never restored.
 	var loaded: Dictionary = ProfileStore.load_profiles()
 	_runtime.set_profiles(loaded)
 	_runtime.experimental_enabled = true
@@ -92,16 +118,20 @@ func _set_pause_reason(source: String, paused: bool, reason: String) -> void:
 	else:
 		_pause_reasons.erase(source)
 	invalidate_session(reason)
+	if paused: save_motion_diagnostics(reason)
 
 
 ## Useful for a song restart or scene transition. Coordinate profiles survive.
 func invalidate_session(reason: String = "GAME_RESET") -> void:
 	_initialize_adapter()
+	_record_motion_snapshot("before_invalidation")
 	_runtime.reset_session(reason)
+	_update_pose_tracker()
 	_collect_events()
 	for side: String in SIDES:
 		_continuity[side] = _continuity_for(side)
 		_bump_revision(side, reason)
+	_record_motion_snapshot("after_invalidation")
 
 
 var _haptics_paused := false
@@ -144,6 +174,7 @@ func stop_rumble(side: String = "") -> void:
 
 func _exit_tree() -> void:
 	stop_rumble()
+	save_motion_diagnostics("exit")
 
 
 func request_recenter(side: String = "") -> Dictionary:
@@ -151,19 +182,45 @@ func request_recenter(side: String = "") -> Dictionary:
 	_initialize_adapter()
 	if not _pause_reasons.is_empty():
 		return {"started": [], "blocked": {"left": "PAUSED", "right": "PAUSED"}}
+	_append_event("RECENTER_REQUEST side=%s" % (side if not side.is_empty() else "both"))
 	_poll_motion()
+	_record_motion_snapshot("before_recenter")
 	stop_rumble(side)
 	var result: Dictionary = _runtime.request_recenter(side)
+	_update_pose_tracker()
 	_collect_events()
 	_publish_discontinuities()
+	_record_motion_snapshot("after_recenter")
 	return result
 
 
 func get_pose(side: String) -> Basis:
 	if not _initialized or not side in SIDES or not _pause_reasons.is_empty():
 		return INVALID_POSE
-	var pose: Basis = _runtime.mapped_pose(side)
+	var pose: Basis = _tracked_poses.get(side,INVALID_POSE)
 	return pose if Mapper.is_valid_basis(pose) else INVALID_POSE
+
+
+func set_gyro_pose_enabled(enabled: bool) -> void:
+	if gyro_pose_enabled==enabled: return
+	_record_motion_snapshot("before_pose_source_change")
+	gyro_pose_enabled=enabled
+	_diagnostics.pose_source="gyro" if enabled else "native"
+	_pose_tracker.reset()
+	_update_pose_tracker()
+	_append_event("POSE_SOURCE %s; integration reset" % ("gyro" if enabled else "native"))
+	_publish_discontinuities()
+	_record_motion_snapshot("after_pose_source_change")
+	if _diagnostics.phase=="paused": save_motion_diagnostics("pose_source_change")
+
+
+func _update_pose_tracker() -> void:
+	for side: String in SIDES:
+		var raw_pose: Basis = _runtime.mapped_pose(side)
+		var record: Dictionary = _motion_state.selected(side)
+		var session: Dictionary = _runtime.sessions[side]
+		_tracked_poses[side]=_pose_tracker.sample(side,raw_pose,session.neutral,session.solution,int(_runtime.status_for(side).neutral_revision),
+			Mapper.is_valid_basis(raw_pose) and _pause_reasons.is_empty(),record.get("sample",{}),_snapshot_observed_msec,gyro_pose_enabled)
 
 
 func is_ready(side: String) -> bool:
@@ -233,6 +290,7 @@ func save_current_profiles() -> Dictionary:
 			results[side] = {"ok": false, "status": "FAILED", "error": saved.get("error", "UNKNOWN"), "persisted": false}
 		_append_event("PROFILE_SAVE %s %s error=%s; coordinate convention only" % [side, results[side]["status"], results[side]["error"]])
 	_collect_events()
+	_update_pose_tracker()
 	_publish_discontinuities()
 	return results
 
@@ -247,11 +305,71 @@ func _poll_motion() -> void:
 	if not _initialized or not _pause_reasons.is_empty():
 		return
 	var now: int = _now_ms()
-	_motion_state.ingest(_read_backend_snapshot(), now)
+	var snapshot: Dictionary = _read_backend_snapshot()
+	_last_polled_frame = Engine.get_process_frames()
+	_native_snapshot_ms=snapshot.get("host_ticks_ms")
+	_poll_interval_ms=now-_snapshot_observed_msec if _snapshot_observed_msec>=0 else null
+	_motion_state.ingest(snapshot, now)
+	_diagnostic_has_stream = _diagnostic_has_stream or not _motion_state.records.is_empty()
 	_snapshot_observed_msec = now
 	_runtime.update({"left": _motion_state.selected("left"), "right": _motion_state.selected("right")}, now)
+	_update_pose_tracker()
 	_collect_events()
 	_publish_discontinuities()
+	_record_motion_snapshot()
+
+
+func set_diagnostic_context(mode: String, phase: String) -> void:
+	var was_playing: bool = _diagnostics.phase == "playing"
+	if not _diagnostics.set_context(_now_ms(),mode,phase): return
+	_record_motion_snapshot("context_change")
+	if was_playing and phase != "playing": save_motion_diagnostics(phase)
+
+
+func save_motion_diagnostics(reason: String = "manual") -> Dictionary:
+	if not _diagnostic_has_stream: return {"ok":true,"skipped":true}
+	var result: Dictionary = _diagnostics.save(reason)
+	if not result.get("skipped",false): _last_diagnostic_save=result
+	return result
+
+func diagnostic_save_status() -> Dictionary:
+	return _last_diagnostic_save.duplicate()
+
+
+func _record_motion_snapshot(label: String = "sample") -> void:
+	if not _diagnostic_has_stream: return
+	var force: bool = label != "sample" or _diagnostic_dirty
+	# Paused/menu idle samples must not evict the preceding gameplay evidence.
+	if not force and _diagnostics.phase not in ["playing","unknown"]: return
+	var now: int = _now_ms()
+	if not _diagnostics.sample_due(now,force): return
+	var hands := {}
+	for side: String in SIDES:
+		var record: Dictionary = _motion_state.selected(side)
+		var sample: Dictionary = record.get("sample",{})
+		var session: Dictionary = _runtime.sessions[side]
+		var status: Dictionary = side_status(side)
+		var hand := {"raw_direction":Diagnostics.matrix(sample.get("direction")),
+			"native_direction_raw9":Diagnostics.raw_matrix(sample.get("direction_raw9")),
+			"mapped_direction":Diagnostics.matrix(get_pose(side)) if is_ready(side) else null,
+			"unconstrained_direction":Diagnostics.matrix(_runtime.mapped_pose(side)) if is_ready(side) else null,
+			"pose_tracking":_pose_tracker.status(side),
+			"neutral_direction":Diagnostics.matrix(session.neutral) if session.neutral_valid else null,
+			"gyro_native":Diagnostics.vector(sample.get("gyro_native")),
+			"accel_native":Diagnostics.vector(sample.get("accel_native")),
+			"angle_native":Diagnostics.vector(sample.get("angle_native")),
+			"mapping_transpose":session.solution.get("transpose"),
+			"mapping_transform":Diagnostics.matrix(session.solution.get("transform")),
+			"snapshot_observed_ms":_snapshot_observed_msec,"backend_status":_motion_state.backend_status,
+			"native_snapshot_ms":_native_snapshot_ms,"poll_interval_ms":_poll_interval_ms,"native_status":sample.get("status")}
+		# Deliberate whitelist: no account, song, path, profile evidence or network payloads.
+		for key: String in ["status","reason","ready","revision","neutral_revision","stream_status","generation","sampling_number","age_ms","mapping_source","candidate_id","paused"]:
+			hand[key]=status.get(key)
+		for key: String in ["npad_id","style","connected","started","valid","fresh","new_sample","read_count","accepted_samples","delta_time_native","interpolated","raw_finite","raw_direction_valid","raw_zero_signal","raw_attributes","raw_delta_time","sample_connected","at_rest_known","at_rest","at_rest_result","fusion_known","fusion_enabled","fusion_result"]:
+			hand[key]=sample.get(key)
+		hands[side]=hand
+	_diagnostics.capture(now,hands,label)
+	_diagnostic_dirty=false
 
 
 ## Override only in isolated host tests. Production reads the real singleton.
@@ -282,7 +400,7 @@ func _continuity_for(side: String) -> Dictionary:
 	var record: Dictionary = _motion_state.selected(side)
 	var sample: Dictionary = record.get("sample", {})
 	var signature: String = "" if record.is_empty() else "%s|%s|%s" % [record.get("id", ""), record.get("generation", -1), sample.get("style", "")]
-	return {"stream": signature, "ready": is_ready(side), "neutral_revision": _runtime.status_for(side).get("neutral_revision", 0)}
+	return {"stream": signature, "ready": is_ready(side), "neutral_revision": _runtime.status_for(side).get("neutral_revision", 0),"tracker_generation":_pose_tracker.generation(side)}
 
 
 func _publish_discontinuities() -> void:
@@ -312,3 +430,5 @@ func _append_event(event: String) -> void:
 	if _events.size() >= MAX_PENDING_EVENTS:
 		_events.pop_front()
 	_events.append(event)
+	_diagnostics.event(_now_ms(),event)
+	_diagnostic_dirty=true

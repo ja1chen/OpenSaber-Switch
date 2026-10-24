@@ -18,6 +18,8 @@ func run() -> void:
  game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game);await frames(50)
  bridge=game.get_node("SwitchAdapter")
  check(bridge.control_mode=="dynamic","default dynamic")
+ check(bridge.motion.gyro_pose_enabled,"relative gyro pose defaults on")
+ await tap(JOY_BUTTON_Y);check(bridge.motion.gyro_pose_enabled,"physical X ignored in song menu")
  check(not FileAccess.file_exists("res://switch_adapter/control_mode_panel.gd"),"mode dialog removed from actual PCK")
  var actions: Array[String]=[]
  for action in InputMap.get_actions():
@@ -41,8 +43,19 @@ func run() -> void:
  check(bridge.control_mode=="accel","key repeat ignored")
  echo.pressed=false;echo.echo=false;Input.parse_input_event(echo);await frames()
  await button(JOY_BUTTON_X,false);await tap(JOY_BUTTON_X);check(bridge.control_mode=="shoulder","next released Y switches to original")
+ await button(JOY_BUTTON_Y,true);check(bridge.motion.gyro_pose_enabled,"X ignored during play")
  await tap(JOY_BUTTON_START);check(game.gamestate==game.gamestate_paused,"plus still pauses")
  check(bridge.hint.visible and bridge.hint.text.contains("Y: switch control mode"),"pause-only hint includes Y and mode")
+ check(bridge.hint.text.contains("X: Pose Gyro"),"pause guide identifies experimental comparison state")
+ await button(JOY_BUTTON_Y,true);check(bridge.motion.gyro_pose_enabled,"X held before pause does not toggle")
+ await button(JOY_BUTTON_Y,false);await button(JOY_BUTTON_Y,true)
+ check(not bridge.motion.gyro_pose_enabled and bridge.hint.text.contains("Pose Native"),"fresh physical X selects native pose during pause")
+ await button(JOY_BUTTON_Y,true);check(not bridge.motion.gyro_pose_enabled,"held X does not double toggle")
+ var guard_echo:=InputEventKey.new();guard_echo.physical_keycode=KEY_G;guard_echo.pressed=true;guard_echo.echo=true
+ Input.parse_input_event(guard_echo);await frames();check(not bridge.motion.gyro_pose_enabled,"pose source keyboard repeat ignored")
+ guard_echo.pressed=false;guard_echo.echo=false;Input.parse_input_event(guard_echo);await frames()
+ await button(JOY_BUTTON_Y,false);await tap(JOY_BUTTON_Y)
+ check(bridge.motion.gyro_pose_enabled and game.gamestate==game.gamestate_paused,"next X selects gyro pose without resuming")
  await tap(JOY_BUTTON_X);check(bridge.control_mode=="dynamic","Y switches paused to default dynamic")
  check(game.gamestate==game.gamestate_paused,"Y does not resume pause")
  await tap(JOY_BUTTON_LEFT_SHOULDER);check(bridge.control_mode=="dynamic","L still separate from mode")

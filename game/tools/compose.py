@@ -6,6 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
+GAME_VERSION='0.3.9-motion5'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -38,6 +39,7 @@ def sub(s,a,b):
 # Keep all original application/autoload/audio/shader globals, not the plugin/server.
 def config(s):
  s=s.replace('config/name="Open Saber"','config/name="Open Saber Switch"\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="GodotNXProbe"')
+ s=s.replace('config/name="Open Saber Switch"',f'config/name="Open Saber Switch"\nconfig/version="{GAME_VERSION}"')
  s=s.replace('res://addons/stopwatch/public/StopwatchFactory.gd','res://switch_adapter/local_stopwatch.gd')
  s=s.replace('window/size/viewport_width=960','window/size/viewport_width=1280').replace('window/size/viewport_height=540','window/size/viewport_height=720')
  s=s.replace('[display]','[display]\nwindow/stretch/mode="canvas_items"\nwindow/stretch/aspect="keep"')
@@ -72,7 +74,7 @@ def main_scene(s):
  return s[:idx]+node+s[idx:] if idx>=0 else s+node
 edit('game/BeepSaber_Game.tscn',main_scene)
 def main(s):
- s=s.replace('var version := "0.5.0"','var version := "Switch 0.3.9-ui3"\nvar _unpause_in_progress := false')
+ s=s.replace('var version := "0.5.0"',f'var version := "Switch {GAME_VERSION}"\nvar _unpause_in_progress := false')
  s=re.sub(r'^@onready var (cube_template).*\n','',s,flags=re.M)
  s=s.replace('\tif not vr.inVR:\n\t\txr_origin.add_child(preload("res://OQ_Toolkit/OQ_ARVROrigin/Feature_VRSimulator.tscn").instantiate())\n','')
  s=s.replace('.presize(100)', '.presize(16)',1).replace('.presize(100)', '.presize(8)',1)

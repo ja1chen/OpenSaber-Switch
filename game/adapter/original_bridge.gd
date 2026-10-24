@@ -14,6 +14,7 @@ var song_title_fonts = preload("res://switch_adapter/song_title_fonts.gd").new()
 var feedback := Label.new()
 var control_status := Label.new()
 var control_status_until_msec := 0
+var motion_save_label := Label.new()
 var keyboard_purpose := Label.new()
 var flash := ColorRect.new()
 var panels: Array = []
@@ -33,6 +34,7 @@ var accel_height_assist = AccelHeightAssist.new()
 var accel_status := {"left":"waiting_reference", "right":"waiting_reference"}
 var accel_announced_ready := false
 var mode_toggle_down := false
+var pose_source_toggle_down := false
 var virtual_elbow_compensation := true
 
 var revisions := {"left": -1, "right": -1}
@@ -68,6 +70,7 @@ func _enter_tree() -> void:
 	_bind("switch_pause", KEY_P, JOY_BUTTON_START)
 	_bind("switch_diagnostics", KEY_F3, JOY_BUTTON_BACK)
 	_bind("switch_control_mode", KEY_Y, JOY_BUTTON_X) # Physical Nintendo Y -> Godot X.
+	_bind("switch_pose_source", KEY_G, JOY_BUTTON_Y) # Physical Nintendo X -> Godot Y.
 	_bind_trigger("switch_left_sheath", KEY_Z, JOY_AXIS_TRIGGER_LEFT)
 	_bind_trigger("switch_right_sheath", KEY_X, JOY_AXIS_TRIGGER_RIGHT)
 
@@ -137,6 +140,15 @@ func _ready() -> void:
 	control_status.add_theme_constant_override("outline_size",5)
 	control_status.hide()
 	layer.add_child(control_status)
+	motion_save_label.name = "MotionSaveStatus"
+	motion_save_label.position = Vector2(340,560)
+	motion_save_label.size = Vector2(600,28)
+	motion_save_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	motion_save_label.add_theme_font_size_override("font_size",18)
+	motion_save_label.add_theme_color_override("font_outline_color",Color.BLACK)
+	motion_save_label.add_theme_constant_override("outline_size",4)
+	motion_save_label.hide()
+	layer.add_child(motion_save_label)
 	keyboard_purpose.position = Vector2(170,366)
 	keyboard_purpose.size = Vector2(940,34)
 	keyboard_purpose.add_theme_font_size_override("font_size",22)
@@ -401,7 +413,7 @@ func _process(dt: float) -> void:
 	elif keyboard_purpose.visible: guide = "D-pad selects letters; A enters the selected key. Select Enter to confirm, or B to cancel."
 	elif game.map_source_dialogs.visible: guide = "Online songs: D-pad chooses list / actions; A confirms. B returns one level. Downloads can be cancelled."
 	elif game.gamestate == game.gamestate_playing: guide = "Same color scores. Wrong direction lowers score. Wrong color / miss breaks combo. Left stick: dodge / duck."
-	elif game.gamestate == game.gamestate_paused: guide = "Y: switch control mode (%s) | B/+: resume | D-pad + A: select" % {"dynamic":"Dynamic shoulder", "accel":"Accel height EXP", "shoulder":"Original shoulder"}[control_mode]
+	elif game.gamestate == game.gamestate_paused: guide = "Y: switch control mode (%s) | X: Pose %s | B/+: resume | D-pad: select" % [{"dynamic":"Dynamic", "accel":"Accel EXP", "shoulder":"Original"}[control_mode],"Gyro" if _gyro_pose_on() else "Native"]
 	elif game.gamestate == game.gamestate_settings: guide = "A operates selected setting; Apply saves. B cancels changes and returns."
 	elif game.gamestate == game.gamestate_mapcomplete: guide = "Result: A retries this difficulty. B returns to songs."
 	hint.text = "L: left recenter | R: right recenter | A: confirm | B: cancel | +: pause | -: diagnostics\n" + guide + "\nLeft: %s   Right: %s%s" % [left.get("status","?"),right.get("status","?")," | "+frame_text if diagnostic else ""]
@@ -427,13 +439,22 @@ func _update_tv_presentation() -> void:
 		saber.visible = not menu_overlay
 	for ray in [game.left_ui_raycast,game.right_ui_raycast]:
 		ray.hide()
+	motion_save_label.hide()
+	if game.gamestate == game.gamestate_paused and motion.has_method("diagnostic_save_status"):
+		var saved: Dictionary = motion.diagnostic_save_status()
+		if not saved.is_empty():
+			motion_save_label.text = "Motion log saved" if saved.get("ok",false) and saved.get("verified",false) else "Motion log could not be saved"
+			motion_save_label.modulate = Color("b9f3ce") if saved.get("ok",false) else Color("ffd45c")
+			motion_save_label.show()
 
 func _state_changed() -> void:
+	_sync_motion_diagnostics()
 	_update_tv_presentation()
 	for saber in [game.left_saber,game.right_saber]:
 		saber.saber_visual.tail.last_pos.clear()
 		saber.saber_visual.tail.imm_geo.clear_surfaces()
 	mode_toggle_down = Input.is_action_pressed("switch_control_mode")
+	pose_source_toggle_down = Input.is_action_pressed("switch_pose_source")
 	_update_hint_visibility()
 	if lan_panel != null and lan_panel.visible and game.gamestate != game.gamestate_mapselection: lan_panel.cancel_and_close()
 	motion.stop_rumble()
@@ -474,6 +495,17 @@ func _focus_first(control: Control) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not initialized: return
+	if event.is_action("switch_pose_source"):
+		var allowed := game.gamestate == game.gamestate_paused and _can_toggle_control_mode() and motion.has_method("set_gyro_pose_enabled")
+		if event.is_released():
+			pose_source_toggle_down = Input.is_action_pressed("switch_pose_source")
+		elif event.is_pressed() and not event.is_echo():
+			if not pose_source_toggle_down and allowed:
+				motion.set_gyro_pose_enabled(not _gyro_pose_on())
+				_show_control_status("Pose: " + ("Gyro (experimental)" if _gyro_pose_on() else "Native"))
+			pose_source_toggle_down = true
+		if allowed: get_viewport().set_input_as_handled()
+		return
 	if event.is_action("switch_control_mode"):
 		var allowed := _can_toggle_control_mode()
 		if event.is_released():
@@ -649,6 +681,7 @@ func cut_feedback(kind: String, points: int, success: bool) -> void:
 func request_exit() -> void:
 	if lan_panel != null: lan_panel.shutdown()
 	motion.set_haptics_paused(true) # Do not let wall/overlap loops restart during exit.
+	if motion.has_method("save_motion_diagnostics"): motion.save_motion_diagnostics("exit_request")
 	set_process_input(false)
 	for node in get_tree().root.find_children("*", "", true, false):
 		if node is AudioStreamPlayer or node is AudioStreamPlayer2D or node is AudioStreamPlayer3D:
@@ -663,10 +696,14 @@ func _control_mode_name() -> String:
 func _can_toggle_control_mode() -> bool:
 	return game.gamestate in [game.gamestate_playing, game.gamestate_paused] and Map.current_info != null and game.song_player.stream != null and not game._unpause_in_progress
 
+func _gyro_pose_on() -> bool:
+	return motion.has_method("set_gyro_pose_enabled") and motion.gyro_pose_enabled
+
 func _select_control_mode(mode: String) -> void:
 	if mode not in ["shoulder","dynamic","accel"]: return
 	if not _can_toggle_control_mode() or mode == control_mode: return
 	control_mode = mode
+	_sync_motion_diagnostics()
 	virtual_arm.reset()
 	shoulder_compensation.reset()
 	accel_height_assist.reset()
@@ -690,6 +727,16 @@ func _show_control_status(text: String) -> void:
 	control_status.text = text
 	control_status_until_msec = Time.get_ticks_msec() + 1600
 	control_status.show()
+
+func _sync_motion_diagnostics() -> void:
+	if not motion.has_method("set_diagnostic_context"): return
+	var phase := "unknown"
+	if game.gamestate == game.gamestate_playing: phase="playing"
+	elif game.gamestate == game.gamestate_paused: phase="paused"
+	elif game.gamestate in [game.gamestate_mapcomplete,game.gamestate_newhighscore]: phase="results"
+	elif game.gamestate == game.gamestate_mapselection: phase="menu"
+	elif game.gamestate == game.gamestate_settings: phase="settings"
+	motion.set_diagnostic_context(control_mode,phase)
 
 func _accel_status_label(side: String) -> String:
 	return {"waiting_reference":"waiting reference", "ready":"ready", "active":"active", "rotation_window":"rotation window", "decay":"returning", "bad_sample":"no fresh sensor data"}.get(accel_status[side],str(accel_status[side]))
