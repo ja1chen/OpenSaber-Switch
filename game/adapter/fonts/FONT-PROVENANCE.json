@@ -1,0 +1,37 @@
+{
+  "source": "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+  "upstream": "https://github.com/notofonts/noto-cjk",
+  "official_otf_reference": "https://github.com/notofonts/noto-cjk/blob/main/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf",
+  "source_sha256": "b76b0433203017ca80401b2ee0dd69350349871c4b19d504c34dbdd80541690a",
+  "source_bytes": 19484784,
+  "face_index": 2,
+  "operation": "Extract complete SC Regular face with installed fontTools; no glyph subset, no name changes, no outline changes. OTF serialization differs from upstream standalone file.",
+  "output": "NotoSansCJKsc-Regular.otf",
+  "output_bytes": 16437296,
+  "output_sha256": "67d4725c08cb4cd127f4afb3b0cdfef5fb048b30ee1fd44ff8fea1083a9a9485",
+  "unicode_mappings": 44810,
+  "glyph_count": 65535,
+  "cmap_equal_to_source_face": true,
+  "names": {
+    "0": [
+      "© 2014-2021 Adobe (http://www.adobe.com/)."
+    ],
+    "1": [
+      "Noto Sans CJK SC"
+    ],
+    "2": [
+      "Regular"
+    ],
+    "5": [
+      "Version 2.004;hotconv 1.0.118;makeotfexe 2.5.65603"
+    ],
+    "13": [
+      "This Font Software is licensed under the SIL Open Font License, Version 1.1. This Font Software is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the SIL Open Font License for the specific language, permissions and limitations governing your use of this Font Software."
+    ],
+    "14": [
+      "http://scripts.sil.org/OFL"
+    ]
+  },
+  "license": "SIL OFL 1.1; bundled OFL.txt includes embedded font copyright",
+  "actual_release_usage": "Raw OTF read by load_dynamic_font. Export post-process explicitly preserves it. The earlier .res recommendation was not the released path."
+}

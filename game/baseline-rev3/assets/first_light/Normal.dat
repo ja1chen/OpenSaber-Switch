@@ -1,0 +1,540 @@
+{
+  "_version": "2.0.0",
+  "_notes": [
+    {
+      "_time": 8.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 9.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 10.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 11.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 12.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 13.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 14.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 14.5,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 15.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 15.5,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 16.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 17.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 18.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 19.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 20.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 21.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 22.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 23.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 24.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 25.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 26.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 27.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 28.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 29.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 30.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 30.5,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 31.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 31.5,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 32.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 33.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 34.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 35.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 36.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 37.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 38.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 39.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 40.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 41.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 42.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 43.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 44.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 45.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 46.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 46.5,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 47.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 47.5,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 48.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 49.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 50.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 51.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 52.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 53.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 54.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 55.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 56.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 57.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 58.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 59.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 60.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 61.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 62.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 62.5,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 63.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 63.5,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 8.0
+    },
+    {
+      "_time": 64.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 65.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 66.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 67.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 68.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 69.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 2.0
+    },
+    {
+      "_time": 70.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 1.0,
+      "_type": 0.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 71.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 1.0,
+      "_type": 1.0,
+      "_cutDirection": 3.0
+    },
+    {
+      "_time": 72.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 73.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 1.0
+    },
+    {
+      "_time": 74.0,
+      "_lineIndex": 1.0,
+      "_lineLayer": 0.0,
+      "_type": 0.0,
+      "_cutDirection": 0.0
+    },
+    {
+      "_time": 75.0,
+      "_lineIndex": 2.0,
+      "_lineLayer": 0.0,
+      "_type": 1.0,
+      "_cutDirection": 0.0
+    }
+  ],
+  "_obstacles": [],
+  "_events": [],
+  "_sliders": []
+}

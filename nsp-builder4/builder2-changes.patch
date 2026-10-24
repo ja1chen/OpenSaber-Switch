@@ -1,0 +1,189 @@
+--- saber-nsp-privacy/source-release/builder/guard.c	2026-10-23 12:43:32.000000000 -0700
++++ saber-nsp-b2/builder/guard.c	2026-10-23 20:57:11.314982495 -0700
+@@ -1,9 +1,43 @@
+ #include "guard.h"
+ #include <string.h>
+ #include <limits.h>
++#include <errno.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#ifdef __SWITCH__
++#include <switch.h>
++#endif
+ typedef struct {void *p; size_t n;} Allocation;
+ static Allocation allocated[32768];
+ static FILE *opened[128];
++static char opened_labels[128][192];
++#ifndef __SWITCH__
++static unsigned char opened_writers[128];
++#endif
++static const char *input_root, *work_root;
++void pack_diagnostic_roots(const char *inputs,const char *work) {input_root=inputs;work_root=work;}
++static void safe_label(char out[192],const char *path) {
++    const char *tail=NULL,*label="<unknown>";
++    if(work_root && !strncmp(path,work_root,strlen(work_root)) && path[strlen(work_root)]=='/') {label="<work>";tail=path+strlen(work_root);}
++    else if(input_root && !strncmp(path,input_root,strlen(input_root)) && path[strlen(input_root)]=='/') {label="<payload>";tail=path+strlen(input_root);}
++    snprintf(out,192,"%s",label);
++    size_t n=strlen(out);
++    if(tail)for(;*tail && n<191;tail++) {unsigned char c=(unsigned char)*tail;out[n++]=((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='/'||c=='.'||c=='_'||c=='-')?c:'?';}
++    out[n]=0;
++}
++static const char *stream_label(FILE *f) {for(size_t i=0;i<128;i++)if(opened[i]==f)return opened_labels[i];return "<unknown>";}
++static void io_error(const char *op,const char *label,const char *mode,int saved_errno) {
++#ifdef __SWITCH__
++    unsigned fs_result=fsdevGetLastResult();
++#else
++    unsigned fs_result=0;
++#endif
++    /* Only a bounded app-relative label, known mode, errno and numeric FS result.
++     * Never dump buffers, credentials, keys, argv, or arbitrary host paths. */
++    const char *m=(mode && (!strcmp(mode,"rb")||!strcmp(mode,"wb")||!strcmp(mode,"rb+")||!strcmp(mode,"r+b")||!strcmp(mode,"wb+")))?mode:"-";
++    fprintf(stderr,"I/O failure: %s %s mode=%s errno=%d last_fs_result=%08x\n",op,label,m,saved_errno,fs_result);
++}
++void pack_path_error(const char *op,const char *path,const char *mode,int error) {char label[192];safe_label(label,path);io_error(op,label,mode,error);}
+ jmp_buf pack_jump;
+ int pack_error;
+ int (*pack_tick)(void);
+@@ -22,20 +56,41 @@
+ void *pack_calloc(size_t n,size_t s) {if(s && n>SIZE_MAX/s) pack_abort(23); void *p=pack_malloc(n*s); memset(p,0,n*s); return p;}
+ void pack_free(void *p) {if(!p)return; for(size_t i=0;i<32768;i++) if(allocated[i].p==p) {pack_wipe(p,allocated[i].n); free(p); allocated[i]=(Allocation){0}; return;} pack_abort(24);}
+ void *pack_realloc(void *p,size_t n) {if(!p)return pack_malloc(n); for(size_t i=0;i<32768;i++) if(allocated[i].p==p) {void *q=pack_malloc(n); memcpy(q,p,n<allocated[i].n?n:allocated[i].n); pack_free(p); return q;} pack_abort(24);}
+-FILE *pack_fopen(const char *path,const char *mode) {pack_progress(); FILE *f=fopen(path,mode); if(!f)pack_abort(30); for(size_t i=0;i<128;i++) if(!opened[i]){opened[i]=f; return f;} fclose(f);pack_abort(31);}
+-int pack_fclose(FILE *f) {for(size_t i=0;i<128;i++) if(opened[i]==f){opened[i]=NULL; if(fclose(f))pack_abort(32); return 0;} pack_abort(33);}
+-size_t pack_fread(void *p,size_t s,size_t n,FILE *f) {pack_progress(); size_t r=fread(p,s,n,f);if(r!=n)pack_abort(34);return r;}
++FILE *pack_fopen(const char *path,const char *mode) {
++    pack_progress();char label[192];safe_label(label,path);
++#ifndef __SWITCH__
++    int writer=strchr(mode,'+')||strchr(mode,'w')||strchr(mode,'a');
++    /* Explicit host-only model of an exclusive writable handle, not a console test. */
++    if(getenv("SABER_PUBLIC_EXCLUSIVE_WRITER")) {
++        struct stat target;
++        if(!stat(path,&target))for(size_t i=0;i<128;i++)if(opened[i]&&(writer||opened_writers[i])) {
++            struct stat held;
++            if(!fstat(fileno(opened[i]),&held)&&held.st_dev==target.st_dev&&held.st_ino==target.st_ino) {io_error("open",label,mode,EBUSY);pack_abort(30);}
++        }
++    }
++#endif
++    errno=0;FILE *f=fopen(path,mode);if(!f){int e=errno;io_error("open",label,mode,e);pack_abort(30);}
++    for(size_t i=0;i<128;i++)if(!opened[i]) {opened[i]=f;memcpy(opened_labels[i],label,sizeof(label));
++#ifndef __SWITCH__
++        opened_writers[i]=writer;
++#endif
++        return f;
++    }
++    fclose(f);pack_abort(31);
++}
++int pack_fclose(FILE *f) {for(size_t i=0;i<128;i++) if(opened[i]==f){opened[i]=NULL; errno=0;if(fclose(f)){int e=errno;io_error("close",opened_labels[i],NULL,e);pack_abort(32);} return 0;} pack_abort(33);}
++size_t pack_fread(void *p,size_t s,size_t n,FILE *f) {pack_progress();errno=0;size_t r=fread(p,s,n,f);if(r!=n){int e=errno;io_error("read",stream_label(f),NULL,e);pack_abort(34);}return r;}
+ size_t pack_fwrite(const void *p,size_t s,size_t n,FILE *f) {
+     pack_progress();
+ #ifndef __SWITCH__
+     static unsigned calls;const char *fault=getenv("SABER_PUBLIC_FAIL_WRITE");
+     if(fault && ++calls==(unsigned)strtoul(fault,NULL,10))pack_abort(35);
+ #endif
+-    size_t r=fwrite(p,s,n,f);if(r!=n)pack_abort(35);return r;
++    errno=0;size_t r=fwrite(p,s,n,f);if(r!=n){int e=errno;io_error("write",stream_label(f),NULL,e);pack_abort(35);}return r;
+ }
+-int pack_fseek(FILE *f,long off,int whence) {if(fseek(f,off,whence))pack_abort(36);return 0;}
+-long pack_ftell(FILE *f) {long n=ftell(f);if(n<0)pack_abort(37);return n;}
+-int pack_rename(const char *a,const char *b) {if(rename(a,b))pack_abort(38);return 0;}
++int pack_fseek(FILE *f,long off,int whence) {errno=0;if(fseek(f,off,whence)){int e=errno;io_error("seek",stream_label(f),NULL,e);pack_abort(36);}return 0;}
++long pack_ftell(FILE *f) {errno=0;long n=ftell(f);if(n<0){int e=errno;io_error("tell",stream_label(f),NULL,e);pack_abort(37);}return n;}
++int pack_rename(const char *a,const char *b) {errno=0;if(rename(a,b)){int e=errno;pack_path_error("rename",a,NULL,e);pack_abort(38);}return 0;}
+ void pack_cleanup(void) {
+     for(size_t i=0;i<128;i++) if(opened[i]) {fclose(opened[i]);opened[i]=NULL;}
+     for(size_t i=0;i<32768;i++) if(allocated[i].p) {pack_wipe(allocated[i].p,allocated[i].n);free(allocated[i].p);allocated[i]=(Allocation){0};}
+--- saber-nsp-privacy/source-release/builder/guard.h	2026-10-23 12:43:32.000000000 -0700
++++ saber-nsp-b2/builder/guard.h	2026-10-23 20:57:11.314833205 -0700
+@@ -7,6 +7,8 @@
+ #include <setjmp.h>
+ #include <sys/types.h>
+ void pack_wipe(void *, size_t);
++void pack_diagnostic_roots(const char *inputs, const char *work);
++void pack_path_error(const char *op,const char *path,const char *mode,int error);
+ _Noreturn void pack_abort(int);
+ void *pack_malloc(size_t);
+ void *pack_calloc(size_t,size_t);
+--- saber-nsp-privacy/source-release/builder/pack.c	2026-10-23 12:43:32.000000000 -0700
++++ saber-nsp-b2/builder/pack.c	2026-10-23 20:57:11.315067871 -0700
+@@ -17,10 +17,10 @@
+ static char pathbuf[1024];
+ static unsigned char io[1024*1024];
+ static void join(char *dst,const char *root,const char *tail) {if(snprintf(dst,1024,"%s/%s",root,tail)>=1024)pack_abort(40);}
+-static void directory(const char *p) {if(mkdir(p,0700))pack_abort(41);}
++static void directory(const char *p) {errno=0;if(mkdir(p,0700)){int e=errno;pack_path_error("mkdir",p,NULL,e);pack_abort(41);}}
+ static void configure(filepath_t *p,const char *work,const char *tail) {join(pathbuf,work,tail);directory(pathbuf);filepath_init(p);filepath_set(p,pathbuf);}
+ static void copy_verified(const char *src,const char *dst,const Payload *item) {
+-    struct stat st;if(lstat(src,&st)||!S_ISREG(st.st_mode)||(uint64_t)st.st_size!=item->size)pack_abort(42);
++    struct stat st;errno=0;if(lstat(src,&st)){int e=errno;pack_path_error("stat",src,NULL,e);pack_abort(42);}if(!S_ISREG(st.st_mode)||(uint64_t)st.st_size!=item->size)pack_abort(42);
+     FILE *in=pack_fopen(src,"rb"),*out=pack_fopen(dst,"wb");
+     sha_ctx_t *sha=new_sha_ctx(HASH_TYPE_SHA256,0);uint64_t remain=item->size;
+     while(remain) {size_t n=remain<sizeof(io)?remain:sizeof(io);pack_fread(io,1,n,in);sha_update(sha,io,n);pack_fwrite(io,1,n,out);remain-=n;}
+@@ -46,8 +46,9 @@
+     if(meta!=1||base+cursor!=size)pack_abort(55);pack_fclose(f);
+ }
+ int saber_pack(const char *inputs,const char *work,unsigned char header[32],int public_test,int (*tick)(void),int (*commit)(int)) {
++    pack_diagnostic_roots(inputs,work);
+     pack_tick=tick;pack_error=0;memset(&settings,0,sizeof(settings));memset(&metadata,0,sizeof(metadata));
+-    if(setjmp(pack_jump)) {pack_wipe(&settings,sizeof(settings));pack_wipe(io,sizeof(io));pack_cleanup();pack_tick=NULL;return pack_error;}
++    if(setjmp(pack_jump)) {pack_wipe(&settings,sizeof(settings));pack_wipe(io,sizeof(io));pack_cleanup();pack_tick=NULL;pack_diagnostic_roots(NULL,NULL);return pack_error;}
+     memcpy(settings.keyset.header_key,header,32);pack_wipe(header,32);
+     directory(work);configure(&settings.temp_dir,work,"temp");configure(&settings.nca_dir,work,"nca");configure(&settings.nsp_dir,work,"out");configure(&settings.backup_dir,work,"backup");
+     configure(&settings.exefs_dir,work,"exefs");configure(&settings.romfs_dir,work,"romfs");configure(&settings.control_romfs_dir,work,"control");
+@@ -63,12 +64,12 @@
+     char final[1024];join(final,work,public_test?"out/NONINSTALLABLE-PUBLIC-TEST.nsp":"out/Open-Saber-Switch-0.3.5-dev.nsp");
+     struct stat st;if(lstat(final,&st)==0||errno!=ENOENT)pack_abort(56);
+     if(commit && commit(1))pack_abort(60);
+-    if(rename(pathbuf,final))pack_abort(57);
++    errno=0;if(rename(pathbuf,final)){int e=errno;pack_path_error("publish-rename",pathbuf,NULL,e);pack_abort(57);}
+     if(commit && commit(2)) {
+         /* Best-effort rollback, not a claim of FAT/power-loss atomicity. */
+-        if(rename(final,pathbuf))pack_abort(61);
++        errno=0;if(rename(final,pathbuf)){int e=errno;pack_path_error("rollback-rename",final,NULL,e);pack_abort(61);}
+         if(commit)commit(3);
+         pack_abort(60);
+     }
+-    pack_wipe(&settings,sizeof(settings));pack_wipe(io,sizeof(io));pack_cleanup();pack_tick=NULL;return 0;
++    pack_wipe(&settings,sizeof(settings));pack_wipe(io,sizeof(io));pack_cleanup();pack_tick=NULL;pack_diagnostic_roots(NULL,NULL);return 0;
+ }
+--- saber-nsp-privacy/source-release/builder/nx_main.c	2026-10-23 12:43:32.000000000 -0700
++++ saber-nsp-b2/builder/nx_main.c	2026-10-23 20:57:11.315114419 -0700
+@@ -29,7 +29,7 @@
+ }
+ int main(int argc,char **argv) {
+     (void)argc;(void)argv;consoleInit(NULL);padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);
+-    puts("Open Saber 0.3.5 - OFFLINE NATIVE NSP BUILDER\n\nThis is a builder, not the game or an installer.\nEngine + game assets will be INSIDE the NSP.\nNo prod.keys file, accounts, network or install calls.\n\nRequires CFW-compatible installation separately.\nConsole generation / HOME launch are not yet verified.\nKeep at least 512 MiB free on SD. Do not power off.\nB cancels; partial staging is not an installable result.\n");
++    puts("Open Saber 0.3.5-builder2 - OFFLINE NATIVE NSP BUILDER\n\nThis is a builder, not the game or an installer.\nEngine + game assets will be INSIDE the NSP.\nNo prod.keys file, accounts, network or install calls.\n\nRequires CFW-compatible installation separately.\nConsole generation / HOME launch are not yet verified.\nKeep at least 512 MiB free on SD. Do not power off.\nB cancels; partial staging is not an installable result.\n");
+     Result rc=0;bool mounted=false;bool ready=true;
+     if(appletGetAppletType()!=AppletType_Application){puts("Run from full application-mode hbmenu, not Album.\nNo files were created. B exits.");ready=false;}
+     if(ready){rc=romfsInit();mounted=R_SUCCEEDED(rc);if(!mounted){printf("Embedded payload mount failed: %08x\n",rc);ready=false;}}
+--- saber-nsp-privacy/source-release/builder/vendor/npdm.c	2026-10-23 12:43:32.000000000 -0700
++++ saber-nsp-b2/builder/vendor/npdm.c	2026-10-23 20:54:34.932296411 -0700
+@@ -112,7 +112,12 @@
+         filepath_copy(&bkup_npdm_filepath, &settings->backup_dir);
+         filepath_append(&bkup_npdm_filepath, "%" PRIu64 "_main.npdm", ct.tv_sec);
+         printf("Backing up main.npdm\n");
++        /* Horizon FS may reject opening a file while its writable handle is open.
++         * Finish/close editing before the backup reopens the source for reading. */
++        fclose(fl);
++        fl = NULL;
+         filepath_copy_file(&npdm_filepath, &bkup_npdm_filepath);
++        fl = os_fopen(npdm_filepath.os_path, OS_MODE_EDIT);
+         printf("Patching ACID public key\n");
+         fseeko64(fl, npdm.acid_offset + 0x100, SEEK_SET);
+         fwrite(rsa_get_public_key(), 1, 0x100, fl);
+--- saber-nsp-privacy/source-release/builder/vendor/nacp.c	2026-10-23 12:43:32.000000000 -0700
++++ saber-nsp-b2/builder/vendor/nacp.c	2026-10-23 20:54:34.932410449 -0700
+@@ -113,7 +113,12 @@
+         filepath_copy(&bkup_nacp_filepath, &settings->backup_dir);
+         filepath_append(&bkup_nacp_filepath, "%" PRIu64 "_control.nacp", ct.tv_sec);
+         printf("Backing up control.nacp\n");
++        /* Horizon FS may reject opening a file while its writable handle is open.
++         * Finish/close editing before the backup reopens the source for reading. */
++        fclose(fl);
++        fl = NULL;
+         filepath_copy_file(&nacp_filepath, &bkup_nacp_filepath);
++        fl = os_fopen(nacp_filepath.os_path, OS_MODE_EDIT);
+         printf("Writing control.nacp\n");
+         fseeko64(fl, 0, SEEK_SET);
+         fwrite(&nacp, 1, sizeof(nacp_t), fl);

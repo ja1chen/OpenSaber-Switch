@@ -1,0 +1,512 @@
+[
+  {
+    "fixture": "valid_root.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_stored.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_v3.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_no_map_version.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_wrapped.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_streaming.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_utf8.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_empty_text.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_hidden_file.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_max_entries.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_lower_info.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_nested.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_suggestions_preserved.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "reject_traversal.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_absolute.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_backslash.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_uri.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_drive.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_dot_component.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_empty_component.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_trailing_dot.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_trailing_space.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_device_name.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_control_name.zip",
+    "ok": false,
+    "code": "path"
+  },
+  {
+    "fixture": "reject_extension_gd.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_gdc.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_exe.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_dll.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_so.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_nro.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_pck.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_sh.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_js.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_svg.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_tscn.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_tres.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_extension_zip.zip",
+    "ok": false,
+    "code": "file_type"
+  },
+  {
+    "fixture": "reject_duplicate_case.zip",
+    "ok": false,
+    "code": "duplicate_path"
+  },
+  {
+    "fixture": "reject_parent_case.zip",
+    "ok": false,
+    "code": "duplicate_path"
+  },
+  {
+    "fixture": "reject_file_directory.zip",
+    "ok": false,
+    "code": "path_conflict"
+  },
+  {
+    "fixture": "reject_symlink.zip",
+    "ok": false,
+    "code": "zip_link"
+  },
+  {
+    "fixture": "reject_special_device.zip",
+    "ok": false,
+    "code": "zip_link"
+  },
+  {
+    "fixture": "reject_executable_mode.zip",
+    "ok": false,
+    "code": "zip_link"
+  },
+  {
+    "fixture": "reject_encrypted.zip",
+    "ok": false,
+    "code": "zip_encrypted"
+  },
+  {
+    "fixture": "reject_method.zip",
+    "ok": false,
+    "code": "zip_method"
+  },
+  {
+    "fixture": "reject_zip64_sentinel.zip",
+    "ok": false,
+    "code": "zip64"
+  },
+  {
+    "fixture": "reject_zip64_extra.zip",
+    "ok": false,
+    "code": "zip_extra"
+  },
+  {
+    "fixture": "reject_alt_path_extra.zip",
+    "ok": false,
+    "code": "zip_extra"
+  },
+  {
+    "fixture": "reject_file_size.zip",
+    "ok": false,
+    "code": "file_size"
+  },
+  {
+    "fixture": "reject_total_size.zip",
+    "ok": false,
+    "code": "total_size"
+  },
+  {
+    "fixture": "reject_count.zip",
+    "ok": false,
+    "code": "entry_count"
+  },
+  {
+    "fixture": "reject_local_offset.zip",
+    "ok": false,
+    "code": "zip_offset"
+  },
+  {
+    "fixture": "reject_local_mismatch.zip",
+    "ok": false,
+    "code": "zip_header"
+  },
+  {
+    "fixture": "reject_crc_stored.zip",
+    "ok": false,
+    "code": "zip_integrity"
+  },
+  {
+    "fixture": "reject_crc_deflate.zip",
+    "ok": false,
+    "code": "zip_integrity"
+  },
+  {
+    "fixture": "reject_deflate_trailing.zip",
+    "ok": false,
+    "code": "zip_integrity"
+  },
+  {
+    "fixture": "reject_deflate_embedded_trailer.zip",
+    "ok": false,
+    "code": "zip_integrity"
+  },
+  {
+    "fixture": "reject_deflate_truncated.zip",
+    "ok": false,
+    "code": "zip_integrity"
+  },
+  {
+    "fixture": "reject_overlapping_offset.zip",
+    "ok": false,
+    "code": "zip_header"
+  },
+  {
+    "fixture": "reject_local_name_mismatch.zip",
+    "ok": false,
+    "code": "zip_header"
+  },
+  {
+    "fixture": "reject_stream_descriptor_crc.zip",
+    "ok": false,
+    "code": "zip_descriptor"
+  },
+  {
+    "fixture": "reject_extra_bounds.zip",
+    "ok": false,
+    "code": "zip_extra"
+  },
+  {
+    "fixture": "reject_central_length.zip",
+    "ok": false,
+    "code": "zip_directory"
+  },
+  {
+    "fixture": "reject_central_count.zip",
+    "ok": false,
+    "code": "zip_directory"
+  },
+  {
+    "fixture": "reject_forged_expansion.zip",
+    "ok": false,
+    "code": "zip_integrity"
+  },
+  {
+    "fixture": "reject_corrupt_empty_deflate.zip",
+    "ok": false,
+    "code": "zip_integrity"
+  },
+  {
+    "fixture": "reject_hidden_expansion_bomb.zip",
+    "ok": false,
+    "code": "zip_integrity"
+  },
+  {
+    "fixture": "reject_multidisk.zip",
+    "ok": false,
+    "code": "zip_multidisk"
+  },
+  {
+    "fixture": "reject_truncated.zip",
+    "ok": false,
+    "code": "zip_directory"
+  },
+  {
+    "fixture": "reject_trailing.zip",
+    "ok": false,
+    "code": "zip_directory"
+  },
+  {
+    "fixture": "reject_missing_info.zip",
+    "ok": false,
+    "code": "metadata"
+  },
+  {
+    "fixture": "reject_two_infos.zip",
+    "ok": false,
+    "code": "metadata"
+  },
+  {
+    "fixture": "reject_info_case.zip",
+    "ok": false,
+    "code": "metadata"
+  },
+  {
+    "fixture": "reject_deep_wrapper.zip",
+    "ok": false,
+    "code": "song_root"
+  },
+  {
+    "fixture": "reject_multiple_roots.zip",
+    "ok": false,
+    "code": "song_root"
+  },
+  {
+    "fixture": "reject_outside_empty_folder.zip",
+    "ok": false,
+    "code": "song_root"
+  },
+  {
+    "fixture": "reject_info_v4.zip",
+    "ok": false,
+    "code": "unsupported_version"
+  },
+  {
+    "fixture": "reject_v4_hidden_underscore.zip",
+    "ok": false,
+    "code": "unsupported_version"
+  },
+  {
+    "fixture": "reject_info_both_versions.zip",
+    "ok": false,
+    "code": "unsupported_version"
+  },
+  {
+    "fixture": "reject_map_v4.zip",
+    "ok": false,
+    "code": "unsupported_version"
+  },
+  {
+    "fixture": "reject_map_v4_underscore.zip",
+    "ok": false,
+    "code": "unsupported_version"
+  },
+  {
+    "fixture": "reject_map_both_versions.zip",
+    "ok": false,
+    "code": "unsupported_version"
+  },
+  {
+    "fixture": "reject_required_mod_info.zip",
+    "ok": false,
+    "code": "required_mod"
+  },
+  {
+    "fixture": "reject_required_mod_difficulty.zip",
+    "ok": false,
+    "code": "required_mod"
+  },
+  {
+    "fixture": "reject_required_mod_map.zip",
+    "ok": false,
+    "code": "required_mod"
+  },
+  {
+    "fixture": "reject_bad_requirements.zip",
+    "ok": false,
+    "code": "required_mod"
+  },
+  {
+    "fixture": "reject_audio_escape.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_audio_missing.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_audio_case.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_audio_format.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_difficulty_expansion.zip",
+    "ok": false,
+    "code": "metadata"
+  },
+  {
+    "fixture": "reject_nonfinite_map_number.zip",
+    "ok": false,
+    "code": "json"
+  },
+  {
+    "fixture": "reject_bpm.zip",
+    "ok": false,
+    "code": "metadata"
+  },
+  {
+    "fixture": "reject_metadata_type.zip",
+    "ok": false,
+    "code": "metadata"
+  },
+  {
+    "fixture": "reject_map_escape.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_rotation.zip",
+    "ok": false,
+    "code": "unsupported_characteristic"
+  },
+  {
+    "fixture": "reject_bad_beatmap_array.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_bad_beatmap_element.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_json_parse.zip",
+    "ok": false,
+    "code": "json"
+  },
+  {
+    "fixture": "reject_json_depth.zip",
+    "ok": false,
+    "code": "json_depth"
+  },
+  {
+    "fixture": "reject_json_size.zip",
+    "ok": false,
+    "code": "json_size"
+  },
+  {
+    "fixture": "reject_json_complexity.zip",
+    "ok": false,
+    "code": "json_complexity"
+  }
+]

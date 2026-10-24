@@ -1,0 +1,57 @@
+{
+  "version": "0.3.8-controls",
+  "baseline_nro": "592e1626bdad47b33c54a355f614200a8bc48f4fe52df37af3fcfae64161110e",
+  "baseline_pck": "93a92177d1837821b5e5024919b1137f85b7de0d9ec14496b993290f4e6a832e",
+  "nro": {
+    "sha256": "1789cf568196bbf3df0c295e7052ebffe589fa1ced2b97d69bf7935cb88db6d4",
+    "size": 68593520
+  },
+  "pck": {
+    "sha256": "ddcceaa123b0180f519a6ec5a5fd9b8946ba993040d8abb847bd70d2fa81ae59",
+    "size": 27059360,
+    "entries": 307
+  },
+  "native_program_sha256": "f73ed63b78cab30003117f082759b08b61707e0a50b32d1ed6cbfea7cb9f5132",
+  "native_program_byte_identical": true,
+  "changed": [
+    {
+      "path": "switch_adapter/original_bridge.gd",
+      "before": "1c56d7ab913e34b772e4a3bd64dbe8da70a10bf2d5a95f5ceb8a4fc8e532a40e",
+      "after": "c49dffbdd54f3d3cbe9170b80f5fd90508bee31480ac96bc1af73178c023c34b"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before": "7358f9dc294c5c1123eec6e0e33f1f5f23544943d41c825637242cc920623c18",
+      "after": "73816380a54ebf81f6971d4327c77d81c0647771562c23b8dbed4f26bf65b995"
+    },
+    {
+      "path": "switch_adapter/game_motion_input.gd",
+      "before": "790282637033a3eddcead98400c3a89cd477883c99a8fd07ab9d6405a89c9750",
+      "after": "2e6ffe749f28c1d18f0b3470a713d3bc67d023555c9b2217ada9ecd1ff0b9bf0"
+    },
+    {
+      "path": "game/BeepCube/BeepCube.gd",
+      "before": "37df388ee45eb6d74af243ca861692fb78b45d2fb9c4e627c0080662db473a41",
+      "after": "a57c1628a5b6c6ec7b1028479e373aefc0c7ef3ca92d84cf594024928a08c1f2"
+    },
+    {
+      "path": "game/BeepCube/BeepCube_SliceParticles.gd",
+      "before": "7ae280a5048f080a607ad31bde4814da3d8e1304aefc75514626beea467b0c88",
+      "after": "80ac605d0bf2d54557bace1e96e4d808e9abfa4b336bf34df42db5604516f756"
+    }
+  ],
+  "added": [
+    {
+      "path": "switch_adapter/accel_height_assist.gd",
+      "after": "1fd3e22e3444c0c290c0d07e92cbe0bba29d6c9cb50ebf202c06fa5ac333391d",
+      "size": 9644
+    }
+  ],
+  "removed": [
+    "switch_adapter/control_mode_panel.gd"
+  ],
+  "unchanged_entries": 301,
+  "existing_binary_resources_audio_scoring_formulas_arm_math_unchanged": true,
+  "all_new_literal_resource_refs_resolved": true,
+  "device_verified": false
+}

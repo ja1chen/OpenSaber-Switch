@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Compose from pinned Open Saber, with small reviewed compatibility patches.
+Never edit the generated project or upstream tree. Original game logic stays upstream.
+"""
+import pathlib,shutil,re,json,hashlib,sys
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
+REV=ROOT/'baseline-rev3'
+if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
+OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
+assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
+EXCLUDE=('addons/','android/','bin/','doc/','game/data/maps/','game/scripts/SongUploader/','game/scripts/webxr/','game/ui/BeatSageUI/','game/ui/YouTubeUI/','OQ_Toolkit/OQ_ARVROrigin/','game/scripts/HighscoreTable/HighscoreTableTest.gd','game/scripts/HighscoreTable/HighscoreTableTest.tscn','openxr_action_map.tres')
+EXT={'.gd','.godot','.tscn','.tres','.material','.theme','.phymat','.obj','.mtl','.gdshader','.png','.jpg','.svg','.glb','.ogg','.wav','.ttf','.otf','.json','.dat'}
+for p in UP.rglob('*'):
+ rel=p.relative_to(UP).as_posix()
+ if not p.is_file() or rel.startswith(EXCLUDE) or p.name.startswith('.') or 'HTTPRequestPool' in rel or rel=='export_presets.cfg': continue
+ if p.suffix not in EXT and p.name!='LICENSE':continue
+ q=OUT/rel;q.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(p,q)
+# The isolated Godot 3 material retains the pre-rename texture spelling.
+# Preserve that original material by supplying the same upstream emission image
+# at its legacy path, rather than replacing any active scene or artwork.
+shutil.copy2(OUT/'game/BeepCube/BeepCubeEmission.png', OUT/'game/data/BeepCube_Emission.png')
+changes={}
+def edit(path,fn):
+ p=OUT/path; old=p.read_text();new=fn(old)
+ if old!=new:p.write_text(new);changes[str(path)]=hashlib.sha256(new.encode()).hexdigest()
+def func(s,name,body):
+ lines=s.splitlines(keepends=True);start=next(i for i,l in enumerate(lines) if re.match(r'func '+re.escape(name)+r'\(',l))
+ end=start+1
+ while end<len(lines):
+  l=lines[end]
+  if l.strip() and not l[0].isspace() and not l.startswith('#'):break
+  end+=1
+ return ''.join(lines[:start])+body.rstrip()+'\n\n'+''.join(lines[end:])
+def sub(s,a,b):
+ assert a in s,a[:110]
+ return s.replace(a,b)
+# Keep all original application/autoload/audio/shader globals, not the plugin/server.
+def config(s):
+ s=s.replace('config/name="Open Saber"','config/name="Open Saber Switch"\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="GodotNXProbe"')
+ s=s.replace('res://addons/stopwatch/public/StopwatchFactory.gd','res://switch_adapter/local_stopwatch.gd')
+ s=s.replace('window/size/viewport_width=960','window/size/viewport_width=1280').replace('window/size/viewport_height=540','window/size/viewport_height=720')
+ s=s.replace('[display]','[display]\nwindow/stretch/mode="canvas_items"\nwindow/stretch/aspect="keep"')
+ s=re.sub(r'\[editor_plugins\].*?(?=\[)', '[editor_plugins]\nenabled=PackedStringArray()\n\n',s,flags=re.S)
+ s=re.sub(r'\[gdnative\].*?(?=\[)', '',s,flags=re.S)
+ s=re.sub(r'^renderer/rendering_method(?:\.mobile)?=.*\n?', '', s, flags=re.M)
+ s=s.replace('[rendering]','[rendering]\nrenderer/rendering_method="gl_compatibility"\nrenderer/rendering_method.mobile="gl_compatibility"\nrenderer/rendering_method.nx="gl_compatibility"')
+ s=s.replace('[importer_defaults]','[importer_defaults]\nwav={"compress/mode": 0}\n')
+ s=s.replace('openxr/enabled=true','openxr/enabled=false')
+ s=s.replace('window/subwindows/embed_subwindows=false','window/subwindows/embed_subwindows=true')
+ return s+'\n[physics]\n3d/physics_engine="GodotPhysics3D"\n'
+edit('project.godot',config)
+edit('game/data/background/endpath.obj',lambda s:s.replace('endpath.mtl.mtl','endpath.mtl'))
+# Remove only excluded network integrations from the original main scene.
+def main_scene(s):
+ blocks=re.split(r'\n(?=\[)',s);keep=[]
+ for b in blocks:
+  h=b.splitlines()[0]
+  if h.startswith('[ext_resource') and any(x in h for x in EXCLUDE):continue
+  if h.startswith('[node'):
+   name=re.search(r'name="([^"]+)"',h).group(1); m=re.search(r'parent="([^"]+)"',h);parent=m.group(1) if m else ''
+   path=(parent+'/' if parent!='.' else '')+name
+   if name == 'SongUploader' or name in ['BeatSage_Canvas','YouTube_Canvas'] or parent.startswith(('MapSourceDialogs/BeatSage_Canvas','MapSourceDialogs/YouTube_Canvas')):continue
+  if h.startswith('[connection') and any(x in h for x in ['SongUploader','BeatSage','YouTube']):continue
+  b=b.replace(', "song_uploader_ref"','').replace(', "beat_sage_panel"','');b=re.sub(r'^beat_sage_panel = .*\n?','',b,flags=re.M);b=re.sub(r'^song_uploader_ref = .*\n?','',b,flags=re.M)
+  keep.append(b)
+ s='\n'.join(keep)
+ firstnode=min(s.index('[node'),s.index('[sub_resource'))
+ s=s[:firstnode]+'[ext_resource type="Script" path="res://switch_adapter/original_bridge.gd" id="99_switch"]\n\n'+s[firstnode:]
+ idx=s.find('\n[connection')
+ node='\n[node name="SwitchAdapter" type="Node" parent="."]\nscript = ExtResource("99_switch")\n'
+ return s[:idx]+node+s[idx:] if idx>=0 else s+node
+edit('game/BeepSaber_Game.tscn',main_scene)
+def main(s):
+ s=s.replace('var version := "0.5.0"','var version := "Switch 0.3.8-controls"\nvar _unpause_in_progress := false')
+ s=re.sub(r'^@onready var (cube_template).*\n','',s,flags=re.M)
+ s=s.replace('\tif not vr.inVR:\n\t\txr_origin.add_child(preload("res://OQ_Toolkit/OQ_ARVROrigin/Feature_VRSimulator.tscn").instantiate())\n','')
+ s=s.replace('.presize(100)', '.presize(16)',1).replace('.presize(100)', '.presize(8)',1)
+ s=s.replace('AudioStreamOggVorbis.load_from_file(info.filepath + info.song_filename)','preload("res://switch_adapter/audio_loader.gd").load_song(info.filepath + info.song_filename)')
+ s=s.replace('\t_audio_synced_after_restart = false\n','\t_audio_synced_after_restart = false\n\tsong_player.stream_paused = false\n')
+ s=func(s,'recenter','func recenter() -> void:\n\tpass # Fixed TV camera; per-hand neutral belongs to the Switch bridge.')
+ s=re.sub(r'\t# to allow extending/sheething.*?\t# check for saber rumble','\t# check for saber rumble',s,flags=re.S)
+ s=s.replace('var current_percent := Scoreboard.right_notes/(Scoreboard.right_notes+Scoreboard.wrong_notes)','var current_percent := Scoreboard.right_notes / maxf(1.0, Scoreboard.right_notes + Scoreboard.wrong_notes)')
+ s=s.replace('if showing:', 'if showing and map_source_dialogs.get_child_count() > 0:')
+ s=s.replace('func _main_menu_button() -> void:\n','func _main_menu_button() -> void:\n\tsong_player.stop()\n\tsong_player.stream_paused = false\n')
+ s=s.replace('func _unpause_button() -> void:\n','func _unpause_button() -> void:\n\tif _unpause_in_progress or gamestate != gamestate_paused: return\n\t_unpause_in_progress = true\n')
+ s=s.replace('\tsong_player.play(pause_position)','\t_unpause_in_progress = false\n\tif gamestate != gamestate_paused: return\n\tsong_player.stream_paused = false')
+ s+='\nfunc _exit_tree() -> void:\n\tfor state in [gamestate_bootup, gamestate_mapcomplete, gamestate_mapselection, gamestate_newhighscore, gamestate_paused, gamestate_playing, gamestate_settings]:\n\t\tstate.free()\n'
+ return s
+edit('game/BeepSaber_Game.gd',main)
+edit('game/BeepSaber_Game.gd',lambda s:sub(sub(s,'var _audio_synced_after_restart := false','var _audio_synced_after_restart := false\nvar _audio_restart_requested_msec := 0'),'\tsong_player.play(0.0)','\t_audio_restart_requested_msec = Time.get_ticks_msec()\n\tsong_player.play(0.0)'))
+def arc_materials(s):
+ s=sub(s,'class_name Arc','class_name Arc\n\nconst SwitchResourceGuard = preload("res://switch_adapter/resource_guard.gd")')
+ s=sub(s,'load("res://game/Arc/Arc.material").duplicate() as ShaderMaterial','SwitchResourceGuard.load_shader_material("res://game/Arc/Arc.material", ["FastNoiseLite", "NoiseTexture2D"])')
+ s=sub(s,'static var right_material := left_material.duplicate() as ShaderMaterial','static var right_material := SwitchResourceGuard.clone_shader_material(left_material, "Arc.right")')
+ s=sub(s,'static var left_material_magnet := left_material.duplicate() as ShaderMaterial','static var left_material_magnet := SwitchResourceGuard.clone_shader_material(left_material, "Arc.left_magnet")')
+ s=sub(s,'static var right_material_magnet := right_material.duplicate() as ShaderMaterial','static var right_material_magnet := SwitchResourceGuard.clone_shader_material(right_material, "Arc.right_magnet")')
+ return s
+edit('game/Arc/Arc.gd',arc_materials)
+# In an RD-disabled native build the method is absent, not a callable returning
+# null. Dynamic capability probing keeps the original OpenGL lighting branch.
+edit('game/event_driver.gd',lambda s:sub(s,'\tif not RenderingServer.get_rendering_device():','\tvar rendering_device: Object = null\n\tif RenderingServer.has_method(&"get_rendering_device"):\n\t\trendering_device = RenderingServer.call(&"get_rendering_device")\n\tif rendering_device == null:'))
+for p in (OUT/'game/scripts/GameState').glob('*.gd'):
+ edit(p.relative_to(OUT),lambda s:s.replace('game.song_player.stop()', 'game.song_player.stream_paused = true') if p.name=='Paused.gd' else s)
+edit('game/scripts/GameState/MapSelection.gd',lambda s:s.replace('game.show_MapSourceDialogs(true)','game.show_MapSourceDialogs(false)'))
+# In VR these are separate physical panels. On TV the source chooser would
+# cover the settings page, so it is opened explicitly by Online songs only.
+edit('game/scripts/GameState/Settings.gd',lambda s:sub(s,'game.show_MapSourceDialogs(true)','game.show_MapSourceDialogs(false)'))
+edit('game/scripts/GameState/Playing.gd',lambda s:s.replace('\tif game.left_controller.by_just_pressed():\n\t\tgame._transition_game_state(game.gamestate_paused)\n',''))
+edit('game/scripts/GameState/Playing.gd',lambda s:sub(s,'if game.song_player.get_playback_position() < 0.5:', 'if preload("res://switch_adapter/audio_restart_gate.gd").ready(game.song_player.get_playback_position(), Time.get_ticks_msec() - game._audio_restart_requested_msec):'))
+edit('OQ_Toolkit/vr_autoload.gd',lambda s:func(s,'initialize','''func initialize(origin: XROrigin3D, camera: XRCamera3D, left_hand: BeepSaberController, right_hand: BeepSaberController, _render_scale: float = 1.0) -> void:
+	_init_vr_log()
+	vrOrigin = origin
+	vrCamera = camera
+	leftController = left_hand
+	rightController = right_hand
+	inVR = false'''))
+# Retain original menu, discovery/metadata, sort, difficulty, settings, records.
+def menu(s):
+ s=re.sub(r'^@export var song_uploader_ref.*\n','',s,flags=re.M)
+ s=s.replace('preload("res://game/scripts/BackgroundImgLoader.gd")','preload("res://switch_adapter/cover_loader.gd")')
+ start=s.index('\t#copy sample songs');end=s.index('\tvar songs_with_modify_times',start)
+ s=s[:start]+'\t_all_songs.clear()\n\t_discover_all_songs("res://songs/")\n\t_discover_all_songs(Constants.APPDATA_PATH + "Songs/")\n'+s[end:]
+ s=s.replace('func _discover_all_songs(seek_path: String) -> void:\n\t_all_songs.clear()','func _discover_all_songs(seek_path: String) -> void:')
+ s=s.replace('\tif current_id.size() > 0:', '\tif song_count == 0: return\n\tif current_id.size() == 0: current_id = PackedInt32Array([0])\n\tif current_id.size() > 0:')
+ s=s.replace('\tcurrent_selected = id','\tif id < 0 or id >= _currently_selected_songlist_ref.size(): return\n\tcurrent_selected = id\n\tsongs_menu.select(id)',1)
+ s=s.replace('\tvar map := _currently_selected_songlist_ref[id]','\tvar map := _currently_selected_songlist_ref[id]\n\tdelete_button.text = "Delete"\n\tdelete_button.disabled = map.filepath.begins_with("res://")',1)
+ s=s.replace('func _on_Delete_Button_button_up() -> void:\n','func _on_Delete_Button_button_up() -> void:\n\tif current_selected < 0 or current_selected >= _currently_selected_songlist_ref.size(): return\n\tif _currently_selected_songlist_ref[current_selected].filepath.begins_with("res://"): return\n')
+ s=s.replace('func _delete_map(map: MapInfo) -> void:\n','func _delete_map(map: MapInfo) -> void:\n\tif map == null or not map.filepath.begins_with(Constants.APPDATA_PATH + "Songs/"): return\n')
+ start=s.index('\tplay_preview(FileAccess.');end=s.index('\n\tdiff_menu.clear()',start)
+ s=s[:start]+'''\tsong_preview.stop()
+	($song_prev/stop_prev as Timer).stop()
+	song_preview.stream = preload("res://switch_adapter/audio_loader.gd").load_song(map.filepath + map.song_filename)
+	if song_preview.stream and not main_song_player_ref.playing:
+		song_preview.volume_db = -12.0
+		song_preview.play(map.preview_start_time)
+		($song_prev/stop_prev as Timer).start(maxf(0.1, map.preview_duration))
+'''+s[end:]
+ s=func(s,'_on_stop_prev_timeout','func _on_stop_prev_timeout() -> void:\n\tsong_preview.stop()')
+ s=s.replace('\tawait keyboard.ready','\tadd_child(_bg_img_loader)\n\tif not keyboard.is_node_ready(): await keyboard.ready')
+ s=re.sub(r'\tif song_uploader_ref.*?\n\t\$version', '\t$upload_url.text = "Local songs + online catalog"\n\t$version',s,flags=re.S)
+ s=s.replace('\tget_tree().quit()', '\tget_tree().call_group("switch_feedback", "request_exit")')
+ s=s.replace('func _text_input_enter(_text: String)', 'func _text_input_enter(_text: String = "")')
+ s=s.replace('\tkeyboard._text_edit.focus_exited.connect(_text_input_enter)\n','')
+ for name in ['_text_input_enter','_text_input_cancel','_text_input_changed']:
+  marker=next(line for line in s.splitlines() if line.startswith('func '+name+'('))
+  s=s.replace(marker,marker+'\n\tif beepsaber_game.gamestate != beepsaber_game.gamestate_mapselection: return')
+ s=s.replace('\tkeyboard.visible=true\n\tkeyboard._text_edit.grab_focus()', '\tkeyboard._text_edit.text = ""\n\tkeyboard.visible=true\n\tget_tree().call_group("switch_feedback", "focus_keyboard", false)')
+
+ s=s.replace('\tsong_preview.stop()\n\t_load_map_and_start','\tif _currently_selected_songlist_ref.is_empty(): return\n\tif Engine.has_singleton("NXMotion") and not get_tree().get_first_node_in_group("switch_feedback").can_start(): return\n\tsong_preview.stop()\n\t_load_map_and_start')
+ return s
+edit('game/BeepSaberMainMenu.gd',menu)
+# ConfigFile.load merges into a reused object; clear before loading saved state.
+edit('game/Settings.gd',lambda s:s.replace('\tvar config_error := config.load(CONFIG_PATH)','\tconfig.clear()\n\tvar config_error := config.load(CONFIG_PATH)'))
+# VR keys relied on TextEdit retaining focus. A controller must focus the keys,
+# so direct only their generated text edits to the original TextEdit instance.
+def virtual_keyboard(s):
+ s=s.replace('class_name VirtualKeyboard','class_name VirtualKeyboard\nvar switch_text_target: TextEdit')
+ s=s.replace('\tInput.parse_input_event(ev)', '\tif is_instance_valid(switch_text_target):\n\t\tif ev.pressed:\n\t\t\tif ev.keycode == KEY_BACKSPACE: switch_text_target.backspace()\n\t\t\telif ev.unicode > 0: switch_text_target.insert_text_at_caret(String.chr(ev.unicode))\n\t\treturn\n\tInput.parse_input_event(ev)')
+ return s
+edit('OQ_Toolkit/OQ_UI2D/controls/VirtualKeyboard.gd',virtual_keyboard)
+# Both upstream keyboard roots are created hidden, yet their _ready() grabbed
+# TextEdit focus. NX synchronously opens its system applet on that focus, before
+# the deferred TV bridge can hide/reparent controls. Keep the original in-game
+# keyboard and disable only its duplicate native popup before child ready.
+def controller_keyboard(s):
+ s=sub(s,'func _ready() -> void:', 'func _enter_tree() -> void:\n\tvar field := get_node("OQ_UI2DCanvas_TextInput/TextEdit") as TextEdit\n\tfield.virtual_keyboard_enabled = false\n\nfunc _ready() -> void:')
+ assert s.count('\t_text_edit.grab_focus()\n') == 2
+ s=s.replace('\t_text_edit.grab_focus()\n','')
+ return s
+edit('OQ_Toolkit/OQ_UI2D/scripts/OQ_UI2DKeyboard.gd',controller_keyboard)
+
+
+edit('game/scripts/BeepSaberController.gd',lambda s:func(func(s,'_physics_process','func _physics_process(_dt: float) -> void:\n\treset_movement_aabb()'),'simple_rumble','func simple_rumble(_intensity: float, _duration: float) -> void:\n\tpass # Per-side haptics require a native API; do not send XR calls.'))
+edit('game/SpectatorWindow.gd',lambda s:func(func(s,'_ready','func _ready() -> void:\n\tvisible = false'),'on_settings_changed','func on_settings_changed(_key: StringName) -> void:\n\tvisible = false'))
+# Guard real swing continuity, speed and duplicate contacts without changing scoring.
+def saber(s):
+ s=s.replace('\tif Scoreboard.paused: return','\tif Scoreboard.paused or not controller.get_meta("switch_pose_valid", false): return\n\tif last_dt <= 0.0 or (saber_end - saber_end_past).length() / last_dt < 0.20: return')
+ s=s.replace('\tvar note := cut_object as Cuttable','\tvar note := cut_object as Cuttable\n\tif note is BeepCube and not note.mi.visible: return')
+ s=s.replace('\tnote.cut(type, controller_speed, cutplane, controller)','\tif cutplane.normal.length_squared() < 0.5: return\n\tnote.cut(type, controller_speed, cutplane, controller)')
+ return s
+edit('game/LightSaber.gd',saber)
+# Require current controller-orientation motion; synthetic elbow easing alone
+# must not become a cut. Existing tip-speed and continuity gates still apply.
+edit('game/LightSaber.gd',lambda s:sub(s,
+ '\tif Scoreboard.paused or not controller.get_meta("switch_pose_valid", false): return',
+ '\tif Scoreboard.paused or not controller.get_meta("switch_pose_valid", false): return\n\t# A synthetic elbow/body translation is not a new controller swing. Keep\n\t# ray histories updating, but do not score a stationary orientation tail.\n\tif controller.get_meta("switch_virtual_arm", false) and not controller.get_meta("switch_input_motion", false): return'))
+
+def cube(s):
+ s=s.replace('\tScoreboard.reset_combo()','\tScoreboard.reset_combo()\n\tget_tree().call_group("switch_feedback", "cut_feedback", "MISS", 0, false)',1)
+ s=s.replace('\t\tScoreboard.note_cut(', '\t\tvar before := Scoreboard.points\n\t\tScoreboard.note_cut(',1)
+ s=s.replace('\t\tcutted.emit(true)','\t\tget_tree().call_group("switch_feedback", "cut_feedback", "HIT" if cut_angle_accuracy > 0.0 else "OFF-ARROW", Scoreboard.points - before, true)\n\t\tcutted.emit(true)',1)
+ s=s.replace('\t\tcutted.emit(false)','\t\tget_tree().call_group("switch_feedback", "cut_feedback", "WRONG COLOR", 0, false)\n\t\tcutted.emit(false)',1)
+ return s
+edit('game/BeepCube/BeepCube.gd',cube)
+# Add beside compose.py's existing cube edits. Uses its edit()/sub() helpers.
+# Keep vendor untouched and record the generated file hashes through edit().
+PARTICLE_LIFECYCLE_SOURCE = 'extends Node3D\nclass_name BeepCubeSliceParticles\n\n@onready var c1 := $Particles3D as GPUParticles3D\nvar _expires_at_msec := 0\n\nfunc _ready() -> void:\n\t# A cut disables the pooled cube. Its short-lived effect must still tick.\n\tprocess_mode = Node.PROCESS_MODE_ALWAYS\n\tif OS.get_name() in ["Android", "Web"]:\n\t\tc1.free()\n\t\tc1 = null\n\telse:\n\t\tc1.one_shot = true\n\treset()\n\nfunc reset() -> void:\n\t_expires_at_msec = 0\n\tvisible = false\n\tif is_instance_valid(c1): c1.emitting = false\n\tset_process(false)\n\nfunc fire() -> void:\n\tif not is_instance_valid(c1): return\n\t# Restart the burst on every reuse, not when the pooled note is spawned.\n\tvisible = true\n\tc1.restart() # restart also enables emission; do not restart from reset().\n\t_expires_at_msec = Time.get_ticks_msec() + ceili(c1.lifetime * 1000.0) + 150\n\tset_process(true)\n\nfunc _process(_delta: float) -> void:\n\t# Real-time expiry also bounds the effect after pauses or a stalled frame.\n\tif _expires_at_msec > 0 and Time.get_ticks_msec() >= _expires_at_msec:\n\t\treset()\n'
+edit('game/BeepCube/BeepCube_SliceParticles.gd', lambda _s: PARTICLE_LIFECYCLE_SOURCE)
+edit('game/BeepCube/BeepCube.gd', lambda s: sub(s,
+ 'func clear_from_track() -> void:\n\thide_cube()',
+ 'func clear_from_track() -> void:\n\tslice_particles.reset()\n\thide_cube()'))
+
+# Synthetic grip travel is not measured arm travel and cannot add score.
+edit('game/BeepCube/BeepCube.gd',lambda s:sub(s,
+ '\t\tvar travel_distance_factor := controller.movement_aabb.get_longest_axis_size()\n\t\ttravel_distance_factor = clampf((travel_distance_factor-0.5)/0.5, 0.0, 1.0)',
+ '\t\tvar travel_distance_factor: float = preload("res://switch_adapter/virtual_arm_score_guard.gd").travel_distance_factor(controller)'))
+
+edit('game/Bomb/Bomb.gd',lambda s:s.replace('\tScoreboard.bad_cut(transform.origin)','\tScoreboard.bad_cut(transform.origin)\n\tget_tree().call_group("switch_feedback", "cut_feedback", "BOMB", 0, false)'))
+edit('game/BeepSaber_Game.gd',lambda s:s.replace('\t\tsong_player.volume_db = -15.0','\t\tget_tree().call_group("switch_feedback", "cut_feedback", "WALL: DODGE / DUCK", 0, false)\n\t\tsong_player.volume_db = -15.0'))
+edit('game/sabers/default/tail.gd',lambda s:s.replace('\tremove_child(mesh)\n\tget_tree().get_root().add_child.call_deferred(mesh)','\tmesh.top_level = true\n\tmesh.global_transform = Transform3D.IDENTITY'))
+# Unparented UI templates must live until final destruction, not reparent exit_tree.
+for path,var in [('game/ui/NameSelector/NameSelector.gd','_base_button'),('game/HighscorePanel.gd','_base_row')]:
+ edit(path,lambda s,v=var:s+'\nfunc _notification(what: int) -> void:\n\tif what == NOTIFICATION_PREDELETE and is_instance_valid('+v+'):\n\t\t'+v+'.free()\n')
+edit('game/scripts/Utils.gd',lambda s:func(func(s.replace('var thread_finished : Array[Thread] = []','var _fallback_mutex := Mutex.new()'),'custom_thread_wait_to_finish','''func custom_thread_wait_to_finish(thread: Thread):
+	if thread.is_started(): return thread.wait_to_finish()
+	_fallback_mutex.lock()
+	var result = fake_thread_finished.get(thread)
+	fake_thread_finished.erase(thread)
+	_fallback_mutex.unlock()
+	return result'''),'custom_thread_call','''func custom_thread_call(thread: Thread, function: Callable, params := []):
+	if OS.get_name() != &"Web":
+		var error := thread.start(function.bindv(params))
+		if error == OK: return OK
+	var result = function.callv(params)
+	_fallback_mutex.lock()
+	fake_thread_finished[thread] = result
+	_fallback_mutex.unlock()
+	return OK'''))
+edit('game/scripts/SwingableRayCast/SwingableRayCast.gd',lambda s:s.replace('remove_child($debug_ball)', '$debug_ball.queue_free()'))
+edit('game/Map.gd',lambda s:s.replace('if not note_data[i] is Dictionary: continue','if not note_data[i] is Dictionary:\n\t\t\t\ti += 1\n\t\t\t\tcontinue'))
+# 2D TV presentation reuses original controls; original virtual ray input is off.
+edit('OQ_Toolkit/OQ_UI2D/scripts/OQ_UI2DCanvas.gd',lambda s:func(s,'_input','func _input(_event: InputEvent) -> void:\n\tpass'))
+# Avoid original packaged song cover reference on the highscore template.
+for p in OUT.rglob('*.tscn'):
+ edit(p.relative_to(OUT),lambda s:re.sub(r'path="res://game/data/maps/[^\"]+"','path="res://game/data/beepsaber_logo.png"',s))
+# Restore pinned catalog UI through our bounded transport/install adapters.
+from restore_catalog import apply as restore_catalog
+restore_catalog(OUT,edit,func,sub)
+# Restore only controller haptics after the baseline compatibility patches.
+from restore_haptics import apply as restore_haptics
+restore_haptics(OUT,edit,func,sub)
+# Own adapter files and frozen, already-reviewed motion foundation.
+shutil.copytree(ROOT/'adapter',OUT/'switch_adapter',dirs_exist_ok=True)
+for p in (REV/'vendor/probe-v040').glob('*.gd'):shutil.copy2(p,OUT/p.name)
+for name in ['first_light','ember_drift','neon_tide']:
+ dst=OUT/'songs'/name;shutil.copytree(REV/'assets'/name,dst)
+ info=json.loads((dst/'Info.dat').read_text());info['_coverImageFilename']='cover.png';(dst/'Info.dat').write_text(json.dumps(info,ensure_ascii=False,indent=2))
+ shutil.copy2(UP/'game/data/beepsaber_logo.png',dst/'cover.png')
+ clean=ROOT/'clean_audio'/name/info['_songFilename']
+ if (ROOT/'clean_audio').exists():
+  assert clean.is_file(),clean
+  shutil.copy2(clean,dst/info['_songFilename'])
+  with (dst/'ORIGIN.txt').open('a') as f:f.write('\nSwitch 0.3 clean mix: stochastic hi-hats removed, random-noise snare replaced by a tonal backbeat. BPM, melody and exact duration unchanged. Reproduce: tools/generate_clean_audio.py. Not subjectively auditioned.\n')
+
+export=(REV/'generated-project/export_presets.cfg').read_text();export=export.replace('exclude_filter="','exclude_filter="catalog_*.gd,restored_controls.gd,catalog-fixtures/*,');export=re.sub(r'^include_filter=.*$', 'include_filter="songs/*/*.dat,songs/*/ORIGIN.txt"',export,flags=re.M);(OUT/'export_presets.cfg').write_text(export)
+# Exported imports get new UIDs. Keep the reviewed path references and avoid
+# dozens of stale imported-audio/texture UID warnings during native startup.
+for p in OUT.rglob('*'):
+ if p.suffix in ['.tscn','.tres','.material'] and p.read_bytes().startswith(b'['):
+  s=p.read_text()
+  s=re.sub(r'\[ext_resource[^\n]*',lambda m:re.sub(r' uid="uid://[^"]+"','',m[0]),s)
+  p.write_text(s)
+# Fail closed on retained external network entry points.
+for p in OUT.rglob('*.gd'):
+ code='\n'.join(l for l in p.read_text().splitlines() if not l.lstrip().startswith('#'))
+ # The only inbound path is our default-off, explicitly enabled bounded local
+ # upload adapter. The old uploader and loopback test wrapper are not shipped.
+ rel=p.relative_to(OUT).as_posix()
+ allowed_transport = rel in ('switch_adapter/lan_import_transport.gd','switch_adapter/bounded_import_transport.gd')
+ assert not re.search(r'\b(UDPServer|WebSocketPeer)\b',code),p
+ if not allowed_transport: assert not re.search(r'\b(TCPServer|StreamPeerTCP)\b',code),p
+ if p.relative_to(OUT).as_posix() != 'switch_adapter/catalog_http.gd':
+  assert not re.search(r'\bHTTPRequest\b',code),p
+(OUT/'COMPOSITION.json').write_text(json.dumps({'upstream_commit':UP.name.split('-')[-1],'patched_files':changes,'network_policy':'explicit BeatSaver HTTPS allowlist; default-off opt-in bounded RFC1918 local upload, no wildcard bind, original unsafe downloader/uploader excluded', 'version':'0.3.5-dev','song_source':'rev3 original authored fixtures','hardware_verified':False},indent=2))
+print('COMPOSED',OUT,'patched',len(changes))

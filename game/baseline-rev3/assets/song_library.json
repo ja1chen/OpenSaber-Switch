@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "songs": [
+    {
+      "id": "first_light",
+      "title": "First Light",
+      "subtitle": "Original sunlit pop / gentle opening",
+      "directory": "res://assets/first_light/",
+      "duration_seconds": 48.0,
+      "bpm": 100.0,
+      "difficulties": [
+        {
+          "label": "Easy",
+          "file": "Easy.dat"
+        },
+        {
+          "label": "Normal",
+          "file": "Normal.dat"
+        }
+      ]
+    },
+    {
+      "id": "ember_drift",
+      "title": "Ember Drift",
+      "subtitle": "Original twilight groove / mellow pulse",
+      "directory": "res://assets/ember_drift/",
+      "duration_seconds": 60.0,
+      "bpm": 88.0,
+      "difficulties": [
+        {
+          "label": "Easy",
+          "file": "Easy.dat"
+        },
+        {
+          "label": "Normal",
+          "file": "Normal.dat"
+        }
+      ]
+    },
+    {
+      "id": "neon_tide",
+      "title": "Neon Tide",
+      "subtitle": "Original night-drive synth / lively waves",
+      "directory": "res://assets/neon_tide/",
+      "duration_seconds": 54.193548387096776,
+      "bpm": 124.0,
+      "difficulties": [
+        {
+          "label": "Easy",
+          "file": "Easy.dat"
+        },
+        {
+          "label": "Normal",
+          "file": "Normal.dat"
+        }
+      ]
+    }
+  ]
+}

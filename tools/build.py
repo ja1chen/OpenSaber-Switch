@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Portable game-source build/repack entry points; Python 3.10+, no dependencies.
+No download, device access, keys, installation or security configuration changes.
+"""
+from pathlib import Path
+import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+GAME = ROOT / "game"
+sys.path.insert(0, str(GAME / "packaging"))
+import verify_nro as v
+from patch_arm_pack035 import unpack, pack
+BASE_SHA = "1789cf568196bbf3df0c295e7052ebffe589fa1ced2b97d69bf7935cb88db6d4"
+PROGRAM_SHA = "f73ed63b78cab30003117f082759b08b61707e0a50b32d1ed6cbfea7cb9f5132"
+FONT = "switch_adapter/fonts/NotoSansCJKsc-Regular.otf"
+FONT_SHA = "67d4725c08cb4cd127f4afb3b0cdfef5fb048b30ee1fd44ff8fea1083a9a9485"
+
+def verify_test_result(name, text):
+    markers={"input_flow":"Y_INPUT_RESULT", "ui_font":"TITLE_UI_RESULT", "accel_game":"ACCEL_GAME_RESULT", "arm_integration":"ARM_INTEGRATION_RESULT", "particle_lifecycle":"PARTICLE_LIFECYCLE_RESULT", "dependency_delta":"DEPENDENCY_DELTA"}
+    marker=markers[name]
+    lines=[line[len(marker):].strip() for line in text.splitlines() if line.startswith(marker)]
+    v.require(len(lines)==1,"Missing or duplicate test result: "+name)
+    result=json.loads(lines[0])
+    v.require(not result.get("failures"),"Test assertion failures: "+name)
+    if name=="dependency_delta":
+        v.require(len(result.get("scripts_loaded",[]))==7,"Incomplete dependency delta check")
+    else:
+        v.require(result.get("checks",0)>0,"No checks executed: "+name)
+    return result
+
+def run(cmd, env=None, dry=False):
+    print("COMMAND", json.dumps([str(x) for x in cmd]), flush=True)
+    if not dry: subprocess.run([str(x) for x in cmd], env=env, check=True)
+
+def godot_path(arg):
+    candidate = arg or os.environ.get("GODOT") or shutil.which("godot")
+    if not candidate: raise SystemExit("Set GODOT to the official 4.8-dev7 executable, or pass --godot.")
+    return str(Path(shutil.which(candidate) or candidate).expanduser().resolve())
+
+def godot_env(home):
+    # Separate test state, never use or overwrite a local user's game settings.
+    home.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ)
+    env.update(HOME=str(home), XDG_DATA_HOME=str(home/"data"), XDG_CONFIG_HOME=str(home/"config"), XDG_CACHE_HOME=str(home/"cache"))
+    return env
+
+def require_host(godot, env, dry):
+    if dry: return
+    version = subprocess.check_output([godot,"--version"],env=env,text=True).strip()
+    if not version.startswith("4.8.dev7.") or "c971f93e7" not in version:
+        raise SystemExit("Wrong Godot version: "+version+"; require official 4.8-dev7.")
+    print("HOST", version)
+
+def parse_base(path):
+    raw = v.read_bounded(path)
+    v.require(v.sha256(raw) == BASE_SHA, "Fast path requires the exact delivered 0.3.8-controls NRO (not a builder).")
+    parsed = v.parse_nro(raw, require_pinned_program=False)
+    v.require(v.sha256(parsed["program"]) == PROGRAM_SHA, "Native program identity mismatch")
+    return parsed
+
+def main():
+    if not __debug__: raise SystemExit("Do not run Python with -O.")
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd",required=True)
+    p=sub.add_parser("compose");p.add_argument("--output",type=Path,default=ROOT/"build/project");p.add_argument("--dry-run",action="store_true")
+    p=sub.add_parser("export");p.add_argument("--project",type=Path,default=ROOT/"build/project");p.add_argument("--output",type=Path,default=ROOT/"build/game.pck");p.add_argument("--godot");p.add_argument("--dry-run",action="store_true")
+    p=sub.add_parser("repack");p.add_argument("--base-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",default="0.3.8-local")
+    p=sub.add_parser("assemble");p.add_argument("--program-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",default="0.3.8-native")
+    p=sub.add_parser("test");p.add_argument("--pck",type=Path,required=True);p.add_argument("--godot");p.add_argument("--dry-run",action="store_true")
+    p=sub.add_parser("inspect");p.add_argument("nro",type=Path)
+    args=ap.parse_args()
+    if args.cmd=="compose":
+        v.require(not args.output.exists(), "Compose output must be a NEW directory")
+        font=GAME/"adapter/fonts/NotoSansCJKsc-Regular.otf"
+        v.require(font.is_file(), "Extract the CJK font asset ZIP beside the source ZIP first")
+        if not args.dry_run: args.output.parent.mkdir(parents=True,exist_ok=True)
+        run([sys.executable,GAME/"tools/compose.py",args.output.resolve()],dry=args.dry_run)
+    elif args.cmd=="export":
+        project=args.project.resolve();out=args.output.resolve()
+        v.require(not out.exists(), "Choose a new PCK output; no overwrite")
+        godot=godot_path(args.godot)
+        with tempfile.TemporaryDirectory(prefix="saber-export-") as tmp:
+            env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
+            raw=Path(tmp)/"exported.pck"
+            run([godot,"--headless","--path",project,"--editor","--import"],env,args.dry_run)
+            run([godot,"--headless","--path",project,"--export-pack","Switch PCK",raw],env,args.dry_run)
+            if args.dry_run:
+                print("POST_EXPORT: inject exact raw CJK OTF, verify PCK, write exclusive output",out);return
+            original=v.read_bounded(raw);files=unpack(original)
+            # Godot exports an imported font resource, but load_dynamic_font
+            # deliberately reads the original raw OTF. Generic export omits it.
+            font=(project/FONT).read_bytes()
+            v.require(len(font)==16437296 and v.sha256(font)==FONT_SHA, "Unexpected complete CJK face; deliberately update the pin if changing fonts")
+            files[FONT]=font
+            final=pack(original,files);v.verify_pck(final)
+            v.require(unpack(final)==files,"PCK post-export roundtrip mismatch")
+            out.parent.mkdir(parents=True,exist_ok=True);v.write_new(out,final)
+            print(json.dumps({"pck_sha256":v.sha256(final),"entries":len(files),"raw_cjk_bytes":len(font),"hardware_verified":False},indent=2))
+    elif args.cmd in ("repack","assemble"):
+        v.require(not args.output.exists() and not args.output.is_symlink(),"Refusing to overwrite NRO")
+        v.require(not args.output.with_suffix(".build.json").exists(),"Refusing to overwrite build report")
+        v.c_text(args.version,16,"version")
+        pck=v.read_bounded(args.pck);files=unpack(pck)
+        v.require(FONT in files and len(files[FONT])==16437296,"PCK lacks raw complete CJK font; use export command")
+        if args.cmd=="repack":
+            base=parse_base(args.base_nro);program=base["program"];icon=base["assets"]["icon"];nacp=base["assets"]["nacp"]
+        else:
+            program=v.read_bounded(args.program_nro)
+            v.require(len(program)>=0x80 and program[0x10:0x14]==b"NRO0","Not a plain elf2nro program")
+            import struct
+            v.require(struct.unpack_from("<I",program,0x18)[0]==len(program),"Program NRO has an asset trailer or invalid size")
+            icon=(GAME/"packaging/icon.jpg").read_bytes();nacp=(GAME/"packaging/control.nacp").read_bytes()
+        nacp=v.edit_nacp(nacp,"Open Saber Switch",None,args.version)
+        result=v.assemble(program,icon,nacp,v.build_romfs(pck))
+        parsed=v.parse_nro(result,require_pinned_program=False)
+        v.require(parsed["program"]==program and parsed["pck"]==pck and parsed["assets"]["nacp"]==nacp and parsed["assets"]["icon"]==icon,"Assembly roundtrip differs")
+        args.output.parent.mkdir(parents=True,exist_ok=True);v.write_new(args.output,result)
+        report={"nro_sha256":v.sha256(result),"pck_sha256":v.sha256(pck),"program_sha256":v.sha256(program),"native_reused":args.cmd=="repack","hardware_verified":False,"version":args.version}
+        v.write_new(args.output.with_suffix(".build.json"),(json.dumps(report,indent=2)+"\n").encode());print(json.dumps(report,indent=2))
+    elif args.cmd=="inspect":
+        raw=v.read_bounded(args.nro);p=v.parse_nro(raw,require_pinned_program=False)
+        v.verify_pck(p["pck"])
+        print(json.dumps({"nro_sha256":v.sha256(raw),"program_sha256":v.sha256(p["program"]),"pck_sha256":v.sha256(p["pck"]),"metadata":v.metadata(p["assets"]["nacp"]),"hardware_verified":False},indent=2))
+    elif args.cmd=="test":
+        godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
+        out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)
+        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[])]
+        with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
+            empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
+            for name,extra in tests:
+                command=[godot,"--headless","--path",str(empty),"--main-pack",str(pck),"--script",str(GAME/"tests/controls038"/(name+".gd")),*extra]
+                if args.dry_run:run(command,dry=True);continue
+                result=subprocess.run(command,env=env,capture_output=True,text=True,timeout=180)
+                (out/(name+".log")).write_text(result.stdout+result.stderr)
+                if result.returncode:raise SystemExit("Failed "+name+"; inspect build/test-logs")
+                verify_test_result(name,result.stdout+result.stderr)
+                print("PASSED",name,"(host only)")
+
+if __name__=="__main__":main()

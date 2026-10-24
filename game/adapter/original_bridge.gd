@@ -1,0 +1,635 @@
+extends Node
+## Original scenes, state machine, map reader and scoring are the game.
+## This bridge replaces VR input/presentation, not the game with a separate demo.
+const Motion = preload("res://switch_adapter/game_motion_input.gd")
+var game: BeepSaber_Game
+var motion: Node
+var layer := CanvasLayer.new()
+var hint := Label.new()
+var song_title_fonts = preload("res://switch_adapter/song_title_fonts.gd").new()
+var feedback := Label.new()
+var control_status := Label.new()
+var control_status_until_msec := 0
+var keyboard_purpose := Label.new()
+var flash := ColorRect.new()
+var panels: Array = []
+var menu_controls: Array[Control] = []
+var previous_state: GameState
+var ready_frames := {"left": 0, "right": 0}
+const VirtualArmModel = preload("res://switch_adapter/virtual_arm_model.gd")
+var virtual_arm = VirtualArmModel.new()
+var virtual_arm_mode := "shoulder" # Original mathematical arm mode stays unchanged.
+var control_mode := "dynamic"
+const ShoulderCompensation = preload("res://switch_adapter/bounded_shoulder_compensation.gd")
+const RotationCutGuard = preload("res://switch_adapter/rotation_only_cut_guard.gd")
+var shoulder_compensation = ShoulderCompensation.new()
+var rotation_history: Dictionary = {}
+const AccelHeightAssist = preload("res://switch_adapter/accel_height_assist.gd")
+var accel_height_assist = AccelHeightAssist.new()
+var accel_status := {"left":"waiting_reference", "right":"waiting_reference"}
+var accel_announced_ready := false
+var mode_toggle_down := false
+var virtual_elbow_compensation := true
+
+var revisions := {"left": -1, "right": -1}
+var last_feedback_msec := 0
+var diagnostic := false
+var frame_count := 0
+var frame_sum := 0.0
+var frame_max := 0.0
+var diagnostic_time := 0.0
+var audio_log_elapsed := 5.0
+var frame_text := ""
+var body_x := 0.0
+var body_y := 0.0
+var initialized := false
+var catalog_button: Button
+var catalog_panel: BeatSaverPanel
+var source_canvas: OQ_UI2DCanvas
+var catalog_canvas: OQ_UI2DCanvas
+var online_keyboard: OQ_UI2DKeyboard
+var upload_button: Button
+var lan_panel: Panel
+
+func _enter_tree() -> void:
+	process_physics_priority = -90
+	_bind("ui_accept", KEY_ENTER, JOY_BUTTON_B) # NX maps physical Nintendo A to Godot B.
+	_bind("ui_cancel", KEY_ESCAPE, JOY_BUTTON_A)
+	_bind("ui_up", KEY_UP, JOY_BUTTON_DPAD_UP)
+	_bind("ui_down", KEY_DOWN, JOY_BUTTON_DPAD_DOWN)
+	_bind("ui_left", KEY_LEFT, JOY_BUTTON_DPAD_LEFT)
+	_bind("ui_right", KEY_RIGHT, JOY_BUTTON_DPAD_RIGHT)
+	_bind("switch_left_recenter", KEY_Q, JOY_BUTTON_LEFT_SHOULDER)
+	_bind("switch_right_recenter", KEY_E, JOY_BUTTON_RIGHT_SHOULDER)
+	_bind("switch_pause", KEY_P, JOY_BUTTON_START)
+	_bind("switch_diagnostics", KEY_F3, JOY_BUTTON_BACK)
+	_bind("switch_control_mode", KEY_Y, JOY_BUTTON_X) # Physical Nintendo Y -> Godot X.
+	_bind_trigger("switch_left_sheath", KEY_Z, JOY_AXIS_TRIGGER_LEFT)
+	_bind_trigger("switch_right_sheath", KEY_X, JOY_AXIS_TRIGGER_RIGHT)
+
+func _bind(action: String, key: Key, button: JoyButton) -> void:
+	if not InputMap.has_action(action): InputMap.add_action(action)
+	InputMap.action_erase_events(action)
+	var k := InputEventKey.new()
+	k.physical_keycode = key
+	InputMap.action_add_event(action,k)
+	var b := InputEventJoypadButton.new()
+	b.button_index = button
+	InputMap.action_add_event(action,b)
+
+func _bind_trigger(action: String, key: Key, axis: JoyAxis) -> void:
+	if not InputMap.has_action(action): InputMap.add_action(action,0.5)
+	InputMap.action_erase_events(action)
+	var keyboard := InputEventKey.new()
+	keyboard.physical_keycode = key
+	InputMap.action_add_event(action,keyboard)
+	var trigger := InputEventJoypadMotion.new()
+	trigger.axis = axis
+	trigger.axis_value = 1.0
+	InputMap.action_add_event(action,trigger)
+
+func _ready() -> void:
+	game = get_parent() as BeepSaber_Game
+	add_to_group("switch_feedback")
+	motion = Motion.new()
+	add_child(motion)
+	add_child(layer)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.size = Vector2(1280,720)
+	flash.color = Color(0,0,0,0)
+	layer.add_child(flash)
+	hint.hide() # Never flash the bottom control guide during startup or menus.
+	hint.position = Vector2(20,590)
+	hint.size = Vector2(1240,125)
+	hint.clip_text = true
+	hint.add_theme_font_size_override("font_size",18)
+	hint.add_theme_color_override("font_outline_color",Color.BLACK)
+	hint.add_theme_constant_override("outline_size",5)
+	layer.add_child(hint)
+	feedback.position = Vector2(420,108)
+	feedback.add_theme_font_size_override("font_size",32)
+	feedback.add_theme_color_override("font_outline_color",Color.BLACK)
+	feedback.add_theme_constant_override("outline_size",7)
+	layer.add_child(feedback)
+	control_status.position = Vector2(20,80)
+	control_status.size = Vector2(1240,36)
+	control_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	control_status.add_theme_font_size_override("font_size",22)
+	control_status.add_theme_color_override("font_outline_color",Color.BLACK)
+	control_status.add_theme_constant_override("outline_size",5)
+	control_status.hide()
+	layer.add_child(control_status)
+	keyboard_purpose.position = Vector2(170,366)
+	keyboard_purpose.size = Vector2(940,34)
+	keyboard_purpose.add_theme_font_size_override("font_size",22)
+	keyboard_purpose.add_theme_color_override("font_outline_color",Color.BLACK)
+	keyboard_purpose.add_theme_constant_override("outline_size",5)
+	keyboard_purpose.z_index = 100
+	keyboard_purpose.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	keyboard_purpose.hide()
+	layer.add_child(keyboard_purpose)
+	call_deferred("_finish_setup")
+
+func _finish_setup() -> void:
+	if not game.is_node_ready(): await game.ready
+	game.left_controller.configure_switch_haptics(motion, "left")
+	game.right_controller.configure_switch_haptics(motion, "right")
+	game.xr_origin.transform = Transform3D(Basis.IDENTITY,Vector3(0,Settings.player_height_offset,0))
+	var camera := game.get_node("XROrigin3D/XRCamera3D") as Camera3D
+	camera.position = Vector3(0,1.45,2.3)
+	camera.look_at(Vector3(0,1.4,-5))
+	camera.current = true
+	camera.cull_mask = 1
+	# The head collision stays at the gameplay beat line, not the TV viewing camera.
+	(game.get_node("XROrigin3D/XRCamera3D/PlayerHead") as Node3D).position.z = -2.3
+	game.left_controller.position = Vector3(-0.3,1.05,0.05)
+	game.right_controller.position = Vector3(0.3,1.05,0.05)
+	game.left_ui_raycast.set_process(false)
+	game.right_ui_raycast.set_process(false)
+	_flat_panel(game.main_menu,Rect2(292,86,946,540))
+	_flat_panel(game.pause_menu,Rect2(340,160,600,400))
+	# Preserve the original controls, but give six-axis trim rows enough TV
+	# width. Otherwise their minimum size pushes toggles beyond the viewport.
+	game.settings_panel.size.x = 1120
+	var settings_scroll := game.settings_panel.get_node("ScrollContainer") as ScrollContainer
+	settings_scroll.offset_right = 1093
+	settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	settings_scroll.follow_focus = true
+	game.settings_panel.get_node("note").offset_right = 1093
+	game.settings_panel.get_node("ScrollContainer/VBox/audio/music/music_label").text = "Music"
+	for item in [["defaults",772.0],["apply",944.0]]:
+		var button := game.settings_panel.get_node(item[0]) as Button
+		button.position.x = item[1]
+	_flat_panel(game.settings_canvas,Rect2(80,62,1120,565))
+	for setting in [game.settings_panel.spectator_view_control,game.settings_panel.spectator_hud_control]:
+		setting.disabled = true
+		setting.text = "Second-window " + ("view" if setting == game.settings_panel.spectator_view_control else "HUD") + ": unavailable on Switch"
+		setting.tooltip_text = "The main TV game view and score HUD remain active. Switch does not provide the original separate desktop spectator window."
+
+	# Preserve the upstream name entry keyboard, with TV-sized original controls.
+	_flat_panel(game.name_selector_canvas,Rect2(400,344,480,52))
+	_flat_panel(game.highscore_keyboard.get_node("OQ_UI2DCanvas_TextInput"),Rect2(320,400,640,45))
+	_flat_panel(game.highscore_keyboard.get_node("OQ_UI2DCanvas_Keyboard"),Rect2(170,450,940,180))
+	_flat_panel(game.highscore_canvas,Rect2(18,132,260,420))
+	game.highscore_keyboard._keyboard.switch_text_target = game.highscore_keyboard._text_edit
+	source_canvas = game.get_node("MapSourceDialogs/MapDownload_Canvas")
+	catalog_canvas = game.get_node("MapSourceDialogs/BeatSaver_Canvas")
+	catalog_panel = catalog_canvas.ui_control
+	online_keyboard = game.online_search_keyboard
+	_flat_panel(source_canvas,Rect2(160,48,960,570))
+	_flat_panel(catalog_canvas,Rect2(100,26,1080,600))
+	_flat_panel(online_keyboard.get_node("OQ_UI2DCanvas_TextInput"),Rect2(320,400,640,45))
+	_flat_panel(online_keyboard.get_node("OQ_UI2DCanvas_Keyboard"),Rect2(170,450,940,180))
+	online_keyboard._keyboard.switch_text_target = online_keyboard._text_edit
+	game.highscore_keyboard._text_edit.placeholder_text = "Search local songs"
+	online_keyboard._text_edit.placeholder_text = "Search BeatSaver songs"
+	catalog_button = Button.new()
+	catalog_button.text = "Online songs"
+	catalog_button.position = Vector2(1000,25)
+	catalog_button.size = Vector2(230,44)
+	catalog_button.pressed.connect(open_catalog_sources)
+	layer.add_child(catalog_button)
+	upload_button = Button.new()
+	upload_button.text = "Local upload"
+	upload_button.position = Vector2(750,25)
+	upload_button.size = Vector2(230,44)
+	upload_button.pressed.connect(open_local_upload)
+	layer.add_child(upload_button)
+	lan_panel = preload("res://switch_adapter/lan_import_panel.gd").new()
+	layer.add_child(lan_panel)
+	lan_panel.closed.connect(_local_upload_closed)
+	lan_panel.installed.connect(func(_result: Dictionary) -> void: game.menu._load_playlists())
+
+	game.multiplier_label.scale = Vector3.ONE * 2.5
+	game.point_label.scale = Vector3.ONE * 2.5
+	game.multiplier_label.position = Vector3(-0.95,1.9,-0.3)
+	game.point_label.position = Vector3(0.95,1.9,-0.3)
+	game.percent_indicator.position = Vector3(0.95,1.48,-0.3)
+	game.endscore.position = Vector3(0,1.7,-0.8)
+	game.endscore.scale = Vector3.ONE * 2.3
+	menu_controls = [game.menu.songs_menu,game.menu.diff_menu,game.menu.get_node("Play_Button"),game.menu.get_node("Settings_Button"),game.menu.playlist_selector,game.menu.get_node("LoadPlaylists_Button"),game.menu.get_node("Exit_Button"),game.menu.get_node("Search_Button"),game.menu.delete_button,catalog_button]
+	menu_controls.append(upload_button)
+	song_title_fonts.apply_to_game(game, catalog_panel)
+	initialized = true
+	_state_changed()
+
+func _flat_panel(canvas: OQ_UI2DCanvas, bounds: Rect2) -> void:
+	var control := canvas.ui_control
+	var original_size := bounds.size if canvas == game.highscore_canvas else control.size
+	control.set_meta("switch_canvas", canvas)
+	control.reparent(layer)
+	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: control.set_anchor(side,0.0)
+	control.size = original_size
+	var factor := minf(bounds.size.x / original_size.x,bounds.size.y / original_size.y)
+	control.scale = Vector2.ONE * factor
+	control.position = bounds.position + (bounds.size - original_size * factor) * 0.5
+	canvas.mesh_instance.hide()
+	canvas.disable_collision = true
+	canvas.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for child in control.find_children("*","Control",true,false):
+		var readable := ceili(16.0 / factor)
+		if child.get_theme_font_size("font_size") < readable: child.add_theme_font_size_override("font_size", readable)
+		if child is RichTextLabel:
+			for name in ["normal_font_size","bold_font_size","italics_font_size","bold_italics_font_size","mono_font_size"]:
+				if child.get_theme_font_size(name) < readable: child.add_theme_font_size_override(name, readable)
+		if child is BaseButton or child is ItemList or child is Range: child.focus_mode = Control.FOCUS_ALL
+	panels.append([canvas,control])
+
+func _physics_process(dt: float) -> void:
+	if not initialized: return
+	if previous_state != game.gamestate: _state_changed()
+	_update_body(dt)
+	for side: String in ["left","right"]:
+		var status: Dictionary = motion.side_status(side)
+		var controller: BeepSaberController = game.left_controller if side == "left" else game.right_controller
+		var saber: LightSaber = game.left_saber if side == "left" else game.right_saber
+		var reset: bool = revisions[side] != status.revision or not status.ready or dt > 0.1
+		var arm_pose: Dictionary = virtual_arm.sample(side, motion.get_pose(side) if status.ready else Basis.IDENTITY,
+			int(status.revision), bool(status.ready), dt, virtual_arm_mode, virtual_elbow_compensation)
+		reset = reset or arm_pose.reset_history
+		controller.set_meta("switch_virtual_arm", true)
+		var orientation: Basis = motion.get_pose(side) if status.ready else Basis.IDENTITY
+		var shoulder_offset: Dictionary = shoulder_compensation.sample(side, orientation, int(status.revision), bool(status.ready), dt, control_mode == "dynamic")
+		reset = reset or shoulder_offset.reset_history
+		var acceleration_offset := Vector3.ZERO
+		if control_mode == "accel":
+			var raw: Dictionary = motion.get_acceleration_sample(side) if motion.has_method("get_acceleration_sample") else {"valid":false}
+			var assist: Dictionary = accel_height_assist.sample(side, raw, int(status.revision), bool(status.ready), Time.get_ticks_msec(), true)
+			acceleration_offset = assist.offset
+			accel_status[side] = assist.status
+			reset = reset or assist.reset_history
+			if assist.armed and not accel_announced_ready:
+				accel_announced_ready = true
+				_show_control_status("Accel height reference ready (experimental)")
+		var input_motion: bool = arm_pose.get("input_motion", false)
+		if control_mode in ["dynamic", "accel"]:
+			# Derive the true blade lever from the current scene, including the
+			# upstream saber offset and user trim. Assist translation never opens
+			# a cut gate on its own; the visible and collision trajectory still agree.
+			var local_tip: Vector3 = controller.to_local(saber.saber_visual.tip.global_position)
+			var rotation_gate: Dictionary = RotationCutGuard.sample(orientation, rotation_history.get(side, orientation), local_tip, dt, reset or not rotation_history.has(side))
+			input_motion = input_motion and rotation_gate.allowed
+		rotation_history[side] = orientation
+		controller.set_meta("switch_input_motion", input_motion)
+		if arm_pose.valid:
+			controller.transform = arm_pose.transform
+			controller.position += Vector3(body_x, body_y, 0.0) + shoulder_offset.offset + acceleration_offset
+		if reset:
+			ready_frames[side] = 0
+			var tip := saber.saber_visual.tip.global_position
+			saber.saber_end = tip
+			saber.saber_end_past = tip
+			if saber._swing_cast._prev_ray_positions.size() > 0:
+				for index in saber._swing_cast._prev_ray_positions.size():
+					saber._swing_cast._prev_ray_positions[index] = saber._swing_cast._rays[index].global_position
+		else: ready_frames[side] += 1
+		revisions[side] = status.revision
+		var valid: bool = status.ready and arm_pose.valid and shoulder_offset.valid and ready_frames[side] >= 2 and dt <= 0.1
+		controller.set_meta("switch_pose_valid",valid)
+		saber.set_swingcast_enabled(valid and game.gamestate == game.gamestate_playing)
+
+# A bounded non-VR replacement for room-scale wall avoidance. These are virtual
+# body offsets, never advertised as measured Joy-Con position tracking.
+func _update_body(dt: float) -> void:
+	var x := 0.0
+	var crouch := 0.0
+	if game.gamestate == game.gamestate_playing:
+		x = Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+		crouch = maxf(0.0, Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+		if Input.is_physical_key_pressed(KEY_J): x = -1.0
+		elif Input.is_physical_key_pressed(KEY_L): x = 1.0
+		if Input.is_physical_key_pressed(KEY_K): crouch = 1.0
+		if absf(x) < 0.18: x = 0.0
+		if crouch < 0.18: crouch = 0.0
+	body_x = move_toward(body_x, x * 1.1, dt * 3.0)
+	body_y = move_toward(body_y, -crouch * 0.65, dt * 3.0)
+	var camera := game.get_node("XROrigin3D/XRCamera3D") as Camera3D
+	camera.position = Vector3(body_x,1.45+body_y,2.3)
+	# The virtual arm applies body offsets after its local shoulder pose; the XR
+	# origin still owns the existing player-height offset.
+
+func _process(dt: float) -> void:
+	if not initialized: return
+	_update_hint_visibility()
+	control_status.visible = Time.get_ticks_msec() < control_status_until_msec and game.gamestate in [game.gamestate_playing, game.gamestate_paused]
+	for panel in panels:
+		panel[1].visible = panel[0].is_visible_in_tree()
+		if lan_panel.visible: panel[1].visible = false
+		if game.map_source_dialogs.visible and panel[0] in [game.main_menu,game.highscore_canvas]: panel[1].visible = false
+		panel[0].viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	catalog_button.visible = game.gamestate == game.gamestate_mapselection and not game.map_source_dialogs.visible and not lan_panel.visible
+	upload_button.visible = catalog_button.visible
+	upload_button.disabled = catalog_panel._download_active or not catalog_panel.downloading.is_empty() or catalog_panel._install_thread != null
+	catalog_button.disabled = _local_upload_busy()
+	keyboard_purpose.visible = (game.highscore_keyboard.visible or online_keyboard.visible) and not lan_panel.visible
+	if keyboard_purpose.visible:
+		var record := game.gamestate == game.gamestate_newhighscore
+		keyboard_purpose.position.y = 310.0 if record else 366.0
+		keyboard_purpose.text = "New record: your name (optional). Enter saves; B skips." if record else ("Search BeatSaver songs. Enter searches; B cancels." if online_keyboard.visible else "Search local songs. Enter confirms; B cancels.")
+	frame_count += 1
+	frame_sum += dt
+	frame_max = maxf(frame_max,dt)
+	diagnostic_time += dt
+	audio_log_elapsed += dt
+	if diagnostic_time >= 1.0:
+		frame_text = "Frame mean %.1f ms / max %.1f ms" % [frame_sum*1000.0/maxi(frame_count,1),frame_max*1000.0]
+		if Engine.has_singleton("NXMotion"):
+			var backend := Engine.get_singleton("NXMotion")
+			if backend.has_method("get_audio_status"):
+				var audio_status: Dictionary = backend.get_audio_status()
+				frame_text += " | Audio " + str(audio_status)
+				if audio_log_elapsed >= 5.0:
+					audio_log_elapsed = 0.0
+					print("AUDIO_STATUS ", JSON.stringify({"t_ms":Time.get_ticks_msec(),"native":audio_status,"song_playing":game.song_player.playing,"song_paused":game.song_player.stream_paused,"song_position":game.song_player.get_playback_position(),"preview_playing":game.menu.song_preview.playing,"frame_mean_ms":frame_sum*1000.0/maxi(frame_count,1),"frame_max_ms":frame_max*1000.0}))
+		frame_count = 0
+		frame_sum = 0.0
+		frame_max = 0.0
+		diagnostic_time = 0.0
+	feedback.visible = Time.get_ticks_msec() - last_feedback_msec < 800
+	flash.color.a = maxf(0.0,flash.color.a-dt*0.5)
+	var left: Dictionary = motion.side_status("left")
+	var right: Dictionary = motion.side_status("right")
+	var guide := "D-pad: songs / actions. ZL/ZR: left/right sheath (idle). Match color + arrow; dot = any direction."
+	if lan_panel.visible: guide = "Local upload: choose address, A starts only when selected. B stops upload and returns."
+	elif keyboard_purpose.visible: guide = "D-pad selects letters; A enters the selected key. Select Enter to confirm, or B to cancel."
+	elif game.map_source_dialogs.visible: guide = "Online songs: D-pad chooses list / actions; A confirms. B returns one level. Downloads can be cancelled."
+	elif game.gamestate == game.gamestate_playing: guide = "Same color scores. Wrong direction lowers score. Wrong color / miss breaks combo. Left stick: dodge / duck."
+	elif game.gamestate == game.gamestate_paused: guide = "Y: switch control mode (%s) | B/+: resume | D-pad + A: select" % {"dynamic":"Dynamic shoulder", "accel":"Accel height EXP", "shoulder":"Original shoulder"}[control_mode]
+	elif game.gamestate == game.gamestate_settings: guide = "A operates selected setting; Apply saves. B cancels changes and returns."
+	elif game.gamestate == game.gamestate_mapcomplete: guide = "Result: A retries this difficulty. B returns to songs."
+	elif game.gamestate == game.gamestate_newhighscore: guide = "New record: D-pad and A use the original keyboard; Enter saves your name. B skips saving."
+	hint.text = "L: left recenter | R: right recenter | A: confirm | B: cancel | +: pause | -: diagnostics\n" + guide + "\nLeft: %s   Right: %s%s" % [left.get("status","?"),right.get("status","?")," | "+frame_text if diagnostic else ""]
+	if control_mode == "accel" and hint.visible:
+		hint.text += "\nAccel L: %s | R: %s (automatic reference; no hold required)" % [_accel_status_label("left"), _accel_status_label("right")]
+
+func _update_hint_visibility() -> void:
+	# Only a paused, loaded song shows the bottom control guide. Other labels,
+	# score/combo, error messages and the mode selector keep their own rules.
+	hint.visible = game.gamestate == game.gamestate_paused and Map.current_info != null and game.song_player.stream != null and game.song_player.stream_paused
+
+func _state_changed() -> void:
+	mode_toggle_down = Input.is_action_pressed("switch_control_mode")
+	_update_hint_visibility()
+	if lan_panel != null and lan_panel.visible and game.gamestate != game.gamestate_mapselection: lan_panel.cancel_and_close()
+	motion.stop_rumble()
+	motion.set_haptics_paused(game.gamestate == game.gamestate_paused)
+	if game.gamestate == game.gamestate_playing: motion.request_recenter()
+	virtual_arm.reset()
+	shoulder_compensation.reset()
+	accel_height_assist.reset()
+	accel_status = {"left":"waiting_reference", "right":"waiting_reference"}
+	accel_announced_ready = false
+	rotation_history.clear()
+	previous_state = game.gamestate
+	ready_frames = {"left":0,"right":0}
+	game.endscore.position.y = 2.1 if game.gamestate == game.gamestate_newhighscore else 1.65
+	game.endscore.scale = Vector3.ONE * (2.0 if game.gamestate == game.gamestate_newhighscore else 2.3)
+	if game.gamestate == game.gamestate_mapselection: game.menu.songs_menu.grab_focus()
+	elif game.gamestate == game.gamestate_paused:
+		# Synchronize flattened visibility before assigning controller focus.
+		game.pause_menu.ui_control.visible = game.pause_menu.is_visible_in_tree()
+		_focus_first(game.pause_menu.ui_control)
+	elif game.gamestate == game.gamestate_settings: _focus_first(game.settings_panel)
+	elif game.gamestate == game.gamestate_newhighscore:
+		game.highscore_keyboard._text_edit.placeholder_text = "Name for this local high score"
+		game.highscore_keyboard._text_edit.text = "Switch Player"
+		game.highscore_keyboard._on_TextEdit_text_changed()
+		game.highscore_keyboard._text_edit.set_caret_column(game.highscore_keyboard._text_edit.text.length())
+		focus_keyboard(true)
+
+func focus_keyboard(prefer_enter: bool = false) -> void:
+	if not game.highscore_keyboard.visible: return
+	if game.gamestate == game.gamestate_mapselection:
+		game.highscore_keyboard._text_edit.placeholder_text = "Search local songs"
+	for panel in panels:
+		if game.highscore_keyboard.is_ancestor_of(panel[0]): panel[1].visible = true
+	var keyboard := game.highscore_keyboard._keyboard
+	if prefer_enter and not keyboard._enter_button.disabled: keyboard._enter_button.grab_focus()
+	elif not keyboard._all_letter_buttons.is_empty(): keyboard._all_letter_buttons[0].grab_focus()
+
+func _focus_first(control: Control) -> void:
+	for child in control.find_children("*","Control",true,false):
+		if child is BaseButton and child.is_visible_in_tree() and not child.disabled:
+			child.grab_focus()
+			return
+
+func _input(event: InputEvent) -> void:
+	if not initialized: return
+	if event.is_action("switch_control_mode"):
+		var allowed := _can_toggle_control_mode()
+		if event.is_released():
+			mode_toggle_down = Input.is_action_pressed("switch_control_mode")
+		elif event.is_pressed() and not event.is_echo():
+			if not mode_toggle_down and allowed:
+				_select_control_mode({"dynamic":"accel", "accel":"shoulder", "shoulder":"dynamic"}[control_mode])
+			mode_toggle_down = true
+		if allowed: get_viewport().set_input_as_handled()
+		return
+	if event.is_echo(): return
+	if game.gamestate == game.gamestate_paused and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
+		var pause_controls: Array[Control] = []
+		for child in game.pause_menu.ui_control.find_children("*","BaseButton",true,false):
+			if child.is_visible_in_tree() and not child.disabled: pause_controls.append(child)
+		if not pause_controls.is_empty():
+			var index := pause_controls.find(get_viewport().gui_get_focus_owner())
+			pause_controls[posmod(index + (1 if event.is_action_pressed("ui_right") else -1),pause_controls.size())].grab_focus()
+		get_viewport().set_input_as_handled()
+		return
+	for side: String in ["left","right"]:
+		if event.is_action_pressed("switch_"+side+"_sheath"):
+			var saber: LightSaber = game.left_saber if side == "left" else game.right_saber
+			if not game.song_player.playing and not saber._anim.is_playing():
+				if saber.is_extended(): saber._hide()
+				else: saber._show()
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("switch_"+side+"_recenter"):
+			var result: Dictionary = motion.request_recenter(side)
+			if side in result.get("completed",[]): cut_feedback(side.to_upper()+" RECENTERED",0,true)
+			else: cut_feedback(side.to_upper()+": "+str(result.get("blocked",{}).get(side,"NOT READY")),0,false)
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed("switch_diagnostics"):
+		diagnostic = not diagnostic
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_cancel") or event.is_action_pressed("switch_pause"):
+		_cancel()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_accept"):
+		if game.gamestate == game.gamestate_mapcomplete:
+			if can_start(): game._restart_button()
+			get_viewport().set_input_as_handled()
+		elif game.gamestate == game.gamestate_mapselection and not game.map_source_dialogs.visible and not lan_panel.visible:
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused == game.menu.songs_menu:
+				game.menu.diff_menu.grab_focus()
+				get_viewport().set_input_as_handled()
+			elif focused == game.menu.diff_menu:
+				game.menu.get_node("Play_Button").grab_focus()
+				get_viewport().set_input_as_handled()
+	elif game.gamestate == game.gamestate_mapselection and not game.highscore_keyboard.visible and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
+		if online_keyboard.visible or lan_panel.visible: return # Nested controls own their focus.
+		var controls: Array[Control] = menu_controls
+		if game.map_source_dialogs.visible:
+			controls = []
+			var active: Control = catalog_panel if catalog_canvas.visible else source_canvas.ui_control
+			if active is BeatSaverPanel: controls.append(catalog_panel.item_list)
+			for child in active.find_children("*", "BaseButton", true, false):
+				if child.is_visible_in_tree() and not child.disabled: controls.append(child)
+		var available: Array[Control] = []
+		for control in controls:
+			if control.is_visible_in_tree() and not (control is BaseButton and control.disabled): available.append(control)
+		if available.is_empty(): return
+		var index := available.find(get_viewport().gui_get_focus_owner())
+		index = posmod(index + (1 if event.is_action_pressed("ui_right") else -1),available.size())
+		available[index].grab_focus()
+		get_viewport().set_input_as_handled()
+
+func open_catalog_sources() -> void:
+	if _local_upload_busy():
+		cut_feedback("Wait for local upload cancellation to finish",0,false)
+		return
+	if lan_panel.visible: lan_panel.cancel_and_close()
+	game.show_MapSourceDialogs(true)
+	source_canvas.ui_control.show()
+	_focus_first(source_canvas.ui_control)
+
+func open_local_upload() -> void:
+	if game.gamestate != game.gamestate_mapselection: return
+	if catalog_panel._download_active or not catalog_panel.downloading.is_empty() or catalog_panel._install_thread != null:
+		cut_feedback("Finish or cancel online downloads before local upload",0,false)
+		return
+	game.show_MapSourceDialogs(false)
+	game.menu.song_preview.stop()
+	game.highscore_keyboard._hide()
+	lan_panel.show_import()
+	for panel in panels: panel[1].hide()
+	catalog_button.hide()
+	upload_button.hide()
+
+func _local_upload_busy() -> bool:
+	if lan_panel == null or lan_panel.transport == null: return false
+	var state: Dictionary = lan_panel.transport.status()
+	return state.get("phase","disabled") != "disabled" or state.get("worker_active",false) or state.get("completion_pending",false)
+
+func _local_upload_closed() -> void:
+	if game.gamestate == game.gamestate_mapselection:
+		upload_button.show()
+		upload_button.grab_focus()
+
+func catalog_closed() -> void:
+	source_canvas._show()
+	source_canvas.ui_control.show()
+	_focus_first(source_canvas.ui_control)
+
+func focus_online_keyboard() -> void:
+	if not online_keyboard.visible: return
+	for panel in panels:
+		if online_keyboard.is_ancestor_of(panel[0]): panel[1].visible = true
+	if not online_keyboard._keyboard._all_letter_buttons.is_empty():
+		online_keyboard._keyboard._all_letter_buttons[0].grab_focus()
+
+func _cancel() -> void:
+	# Active modal wins over stale hidden menu state (e.g. Delete: Sure?).
+	if lan_panel.visible:
+		var address_popup: Window = lan_panel.address_picker.get_popup()
+		if address_popup.visible: address_popup.hide()
+		else: lan_panel.cancel_and_close()
+		return
+	if game.gamestate == game.gamestate_mapselection and game.menu.delete_button.text == "Sure?":
+		game.menu.delete_button.text = "Delete"
+		game.menu.delete_button.grab_focus()
+		return
+	if game.gamestate == game.gamestate_mapselection and online_keyboard.visible:
+		online_keyboard._hide()
+		catalog_panel.get_node("search").grab_focus()
+		return
+	if game.gamestate == game.gamestate_mapselection and game.map_source_dialogs.visible:
+		if catalog_canvas.visible: catalog_panel._on_CloseButton_pressed()
+		else:
+			game.show_MapSourceDialogs(false)
+			catalog_button.show()
+			catalog_button.grab_focus()
+		return
+	# B first dismisses an active original dropdown/color popup, not the whole menu.
+	for control in layer.find_children("*","Control",true,false):
+		if control is OptionButton or control is ColorPickerButton:
+			var popup: Window = control.get_popup()
+			if popup.visible:
+				popup.hide()
+				return
+	if game.gamestate == game.gamestate_playing: game._transition_game_state(game.gamestate_paused)
+	elif game.gamestate == game.gamestate_paused: game._unpause_button()
+	elif game.gamestate == game.gamestate_settings:
+		Settings.reload()
+		game.settings_panel.set_controls_from_settings()
+		game._on_settings_Panel_apply()
+	elif game.gamestate == game.gamestate_newhighscore: game._transition_game_state(game.gamestate_mapcomplete)
+	elif game.gamestate == game.gamestate_mapcomplete: game._main_menu_button()
+	else:
+		if game.highscore_keyboard.visible:
+			game.highscore_keyboard._hide()
+			game.menu._clean_search()
+		game.menu.songs_menu.grab_focus()
+
+func can_start() -> bool:
+	if not Engine.has_singleton("NXMotion"): return true # Host regression does not synthesize device motion.
+	motion.request_recenter() # Sample now, never wait for stationary controllers.
+	if motion.is_ready("left") and motion.is_ready("right"): return true
+	cut_feedback("Waiting for valid Joy-Con tracking (no stillness required)",0,false)
+	return false
+
+func cut_feedback(kind: String, points: int, success: bool) -> void:
+	feedback.text = kind + ("  +%d" % points if points > 0 else "")
+	feedback.modulate = Color(0.35,1,0.5) if success else Color(1,0.35,0.25)
+	if kind == "OFF-ARROW": feedback.modulate = Color(1,0.8,0.25)
+	last_feedback_msec = Time.get_ticks_msec()
+	flash.color = Color(feedback.modulate.r,feedback.modulate.g,feedback.modulate.b,0.07)
+
+func request_exit() -> void:
+	if lan_panel != null: lan_panel.shutdown()
+	motion.set_haptics_paused(true) # Do not let wall/overlap loops restart during exit.
+	set_process_input(false)
+	for node in get_tree().root.find_children("*", "", true, false):
+		if node is AudioStreamPlayer or node is AudioStreamPlayer2D or node is AudioStreamPlayer3D:
+			node.stop()
+			node.stream = null
+	await get_tree().create_timer(0.1).timeout
+	get_tree().quit()
+
+func _control_mode_name() -> String:
+	return {"dynamic":"Dynamic shoulder height", "accel":"Accel height (experimental)", "shoulder":"Original shoulder"}.get(control_mode,"Unknown")
+
+func _can_toggle_control_mode() -> bool:
+	return game.gamestate in [game.gamestate_playing, game.gamestate_paused] and Map.current_info != null and game.song_player.stream != null and not game._unpause_in_progress
+
+func _select_control_mode(mode: String) -> void:
+	if mode not in ["shoulder","dynamic","accel"]: return
+	if not _can_toggle_control_mode() or mode == control_mode: return
+	control_mode = mode
+	virtual_arm.reset()
+	shoulder_compensation.reset()
+	accel_height_assist.reset()
+	accel_status = {"left":"waiting_reference", "right":"waiting_reference"}
+	accel_announced_ready = false
+	rotation_history.clear()
+	ready_frames = {"left":0,"right":0}
+	# Keep the current neutral orientation; switching mapping is not recentering.
+	# Invalidate both trajectories and seed after the new grip pose, then require
+	# two fresh frames. This is not a stationary calibration gate.
+	revisions = {"left":-1,"right":-1}
+	for saber in [game.left_saber,game.right_saber]:
+		saber.set_swingcast_enabled(false)
+		saber.controller.set_meta("switch_pose_valid", false)
+		saber.controller.set_meta("switch_input_motion", false)
+
+	# A short status, not a persistent gameplay instruction or a scored hit.
+	_show_control_status(_control_mode_name() + (": waiting for natural reference" if control_mode == "accel" else ""))
+
+func _show_control_status(text: String) -> void:
+	control_status.text = text
+	control_status_until_msec = Time.get_ticks_msec() + 1600
+	control_status.show()
+
+func _accel_status_label(side: String) -> String:
+	return {"waiting_reference":"waiting reference", "ready":"ready", "active":"active", "rotation_window":"rotation window", "decay":"returning", "bad_sample":"no fresh sensor data"}.get(accel_status[side],str(accel_status[side]))

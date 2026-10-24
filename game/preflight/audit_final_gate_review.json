@@ -1,0 +1,50 @@
+{
+  "final_pck_sha256": "ecb8586e55e80ca652ad2ea7c4dce73609cb172a4f3a95d57f27843a49a12750",
+  "nro_sha256": "0ae7778d811cbe5f4d877c70b7b89480c6230304b964b7669c57fb229c0224f9",
+  "nro_embedded_pck_guard": {
+    "verified_pck_sha256": "ecb8586e55e80ca652ad2ea7c4dce73609cb172a4f3a95d57f27843a49a12750",
+    "strict_packaged": true
+  },
+  "final_gate_report": "final-gate-independent.json",
+  "final_gate_summary": {
+    "native_classes": 139,
+    "class_file_pairs": 876,
+    "disabled_modules": [],
+    "reachable_disabled_modules": [],
+    "unknown_binary_resource_types": 0,
+    "reachable_unknown_binary_resource_types": 0,
+    "unresolved_literal_resources": 0,
+    "reachable_unresolved_literal_resources": 0,
+    "blocked": false
+  },
+  "old_baseline_gate_report": "audit_modules_baseline_gate_v2.json",
+  "old_baseline_summary": {
+    "native_classes": 143,
+    "class_file_pairs": 879,
+    "disabled_modules": [
+      "noise",
+      "openxr"
+    ],
+    "reachable_disabled_modules": [
+      "noise"
+    ],
+    "unknown_binary_resource_types": 0,
+    "reachable_unknown_binary_resource_types": 0,
+    "unresolved_literal_resources": 1,
+    "reachable_unresolved_literal_resources": 0,
+    "blocked": true
+  },
+  "packager_review": {
+    "file": "switch-original-integration/packaging/assemble_release031.py",
+    "mandatory_gate_lines": [
+      22,
+      23
+    ],
+    "elf_conversion_recheck_line": 32,
+    "assembly_line": 37,
+    "observed_gap": "Resolved on reread: the exact PCK byte buffer read for assembly is checked against gate.pck.sha256 before conversion/assembly. Independent parsed-NRO check also matched the final gate.",
+    "suggested_hardening": "Use explicit exceptions/conditional exits instead of assert for release safety invariants; Python -O strips assert statements. Normal invocation here did not use -O.",
+    "same_buffer_sha_guard_line": 26
+  },
+  "hardware_validation": false
+}

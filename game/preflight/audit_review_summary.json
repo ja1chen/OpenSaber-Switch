@@ -1,0 +1,394 @@
+{
+  "scope": "Actual shipped 0.3.0 PCK vs preserved failing SCons and generated module registration, with preserved ELF symbol corroboration. No game or engine changes; no Godot run.",
+  "baseline_report": "audit_modules_0.3.0.json",
+  "candidate_configuration_report": "audit_modules_noise_candidate_config.json",
+  "candidate_warning": "Current noise-enabled configuration only; this report is not verification of build completion or Switch execution.",
+  "pck": {
+    "path": "switch-original-integration/release14/game.pck",
+    "sha256": "0ffac47a7176758a4cdc6d99248e317255b15b736024457cdadf3c7e7244faa5",
+    "files": 279,
+    "format": 4,
+    "engine_version": [
+      4,
+      8,
+      0
+    ]
+  },
+  "baseline_elf": {
+    "path": "switch-crash-030/baseline/godot-0.3.0.elf",
+    "sha256": "4885f7ad663b7bf6ed0b2fbd3af98644ecae85b2d7a507a03028f47b20f00772",
+    "bind_method_symbols": {
+      "CSGPolygon3D": [
+        "0000000000105024 T CSGPolygon3D::_bind_methods()"
+      ],
+      "GDScript": [
+        "0000000000157208 T GDScript::_bind_methods()"
+      ],
+      "AudioStreamMP3": [
+        "000000000044d758 T AudioStreamMP3::_bind_methods()"
+      ],
+      "AudioStreamOggVorbis": [
+        "00000000000c7d24 T AudioStreamOggVorbis::_bind_methods()"
+      ],
+      "OggPacketSequence": [
+        "00000000004d0590 T OggPacketSequence::_bind_methods()"
+      ],
+      "ZIPReader": [
+        "00000000005f4c94 T ZIPReader::_bind_methods()"
+      ],
+      "FastNoiseLite": [],
+      "NoiseTexture2D": [],
+      "OpenXRActionMap": []
+    },
+    "caution": "Symbol presence corroborates compilation; absence alone is not proof of non-registration in all optimized builds."
+  },
+  "required_gap": "noise only: FastNoiseLite/NoiseTexture2D in main-load-dependency Arc.material, exported Wall.scn and event_driver.scn.",
+  "isolated_openxr": "Five OpenXR classes only in the exported action-map resource, with no static root path. Exclude the unused original openxr_action_map.tres at export; do not enable OpenXR to satisfy an orphan resource.",
+  "other_packaged_legacy_resources": "wall.material uses OpenSimplexNoise/NoiseTexture aliases, mapping to noise. Old BeepCube.material references missing BeepCube_Emission.png but no static root path was found.",
+  "class_module_examples": {
+    "CSGPolygon3D": {
+      "class": "CSGPolygon3D",
+      "canonical_class": "CSGPolygon3D",
+      "compatibility_alias": null,
+      "file": ".godot/exported/133200997/export-459d75c3fec81a8033be04ab2847f2ff-Arc.scn",
+      "phase": "main_scene_load_dependency",
+      "evidence_kinds": [
+        "binary_native_identifier"
+      ],
+      "modules": [
+        {
+          "name": "csg",
+          "enabled": true,
+          "requested_scons": true,
+          "generated_registration_exists": true,
+          "generated_registration_line": 118,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "csg",
+          "source": "modules/csg/register_types.cpp",
+          "line": 50
+        },
+        {
+          "module": "csg",
+          "source": "modules/csg/csg_shape.h",
+          "line": 374
+        }
+      ]
+    },
+    "GDScript": {
+      "class": "GDScript",
+      "canonical_class": "GDScript",
+      "compatibility_alias": null,
+      "file": ".godot/exported/133200997/export-6d8e386249a77ee37eb468c06487813c-BeepCubeTest.scn",
+      "phase": "packaged_only_no_static_root_path",
+      "evidence_kinds": [
+        "binary_native_identifier",
+        "binary_resource_type"
+      ],
+      "modules": [
+        {
+          "name": "gdscript",
+          "enabled": true,
+          "requested_scons": true,
+          "generated_registration_exists": true,
+          "generated_registration_line": 139,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "gdscript",
+          "source": "modules/gdscript/gdscript.h",
+          "line": 58
+        },
+        {
+          "module": "gdscript",
+          "source": "modules/gdscript/register_types.cpp",
+          "line": 140
+        }
+      ]
+    },
+    "AudioStreamMP3": {
+      "class": "AudioStreamMP3",
+      "canonical_class": "AudioStreamMP3",
+      "compatibility_alias": null,
+      "file": "game/BeepSaberMainMenu.gd",
+      "phase": "main_scene_load_dependency",
+      "evidence_kinds": [
+        "gdscript_native_identifier"
+      ],
+      "modules": [
+        {
+          "name": "mp3",
+          "enabled": true,
+          "requested_scons": true,
+          "generated_registration_exists": true,
+          "generated_registration_line": 190,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "mp3",
+          "source": "modules/mp3/register_types.cpp",
+          "line": 59
+        },
+        {
+          "module": "mp3",
+          "source": "modules/mp3/audio_stream_mp3.h",
+          "line": 91
+        }
+      ]
+    },
+    "AudioStreamOggVorbis": {
+      "class": "AudioStreamOggVorbis",
+      "canonical_class": "AudioStreamOggVorbis",
+      "compatibility_alias": null,
+      "file": ".godot/imported/beepcube_cut.ogg-fa9918db4ed7fbd59a26fd9bdbf5e2eb.oggvorbisstr",
+      "phase": "main_scene_load_dependency",
+      "evidence_kinds": [
+        "binary_native_identifier",
+        "binary_resource_type"
+      ],
+      "modules": [
+        {
+          "name": "vorbis",
+          "enabled": true,
+          "requested_scons": true,
+          "generated_registration_exists": true,
+          "generated_registration_line": 256,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "vorbis",
+          "source": "modules/vorbis/register_types.cpp",
+          "line": 59
+        },
+        {
+          "module": "vorbis",
+          "source": "modules/vorbis/audio_stream_ogg_vorbis.h",
+          "line": 116
+        }
+      ]
+    },
+    "OggPacketSequence": {
+      "class": "OggPacketSequence",
+      "canonical_class": "OggPacketSequence",
+      "compatibility_alias": null,
+      "file": ".godot/imported/beepcube_cut.ogg-fa9918db4ed7fbd59a26fd9bdbf5e2eb.oggvorbisstr",
+      "phase": "main_scene_load_dependency",
+      "evidence_kinds": [
+        "binary_native_identifier",
+        "binary_resource_type"
+      ],
+      "modules": [
+        {
+          "name": "ogg",
+          "enabled": true,
+          "requested_scons": true,
+          "generated_registration_exists": true,
+          "generated_registration_line": 211,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "ogg",
+          "source": "modules/ogg/ogg_packet_sequence.h",
+          "line": 42
+        },
+        {
+          "module": "ogg",
+          "source": "modules/ogg/register_types.cpp",
+          "line": 42
+        }
+      ]
+    },
+    "ZIPReader": {
+      "class": "ZIPReader",
+      "canonical_class": "ZIPReader",
+      "compatibility_alias": null,
+      "file": "game/scripts/Utils.gd",
+      "phase": "main_scene_load_dependency",
+      "evidence_kinds": [
+        "gdscript_native_identifier"
+      ],
+      "modules": [
+        {
+          "name": "zip",
+          "enabled": true,
+          "requested_scons": true,
+          "generated_registration_exists": true,
+          "generated_registration_line": 274,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "zip",
+          "source": "modules/zip/register_types.cpp",
+          "line": 44
+        },
+        {
+          "module": "zip",
+          "source": "modules/zip/zip_reader.h",
+          "line": 39
+        }
+      ]
+    },
+    "FastNoiseLite": {
+      "class": "FastNoiseLite",
+      "canonical_class": "FastNoiseLite",
+      "compatibility_alias": null,
+      "file": ".godot/exported/133200997/export-158b03102b4a614860333d0fc1d4d597-event_driver.scn",
+      "phase": "main_scene_load_dependency",
+      "evidence_kinds": [
+        "binary_native_identifier",
+        "binary_resource_type"
+      ],
+      "modules": [
+        {
+          "name": "noise",
+          "enabled": false,
+          "requested_scons": false,
+          "generated_registration_exists": true,
+          "generated_registration_line": 205,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "noise",
+          "source": "modules/noise/register_types.cpp",
+          "line": 53
+        },
+        {
+          "module": "noise",
+          "source": "modules/noise/fastnoise_lite.h",
+          "line": 40
+        }
+      ]
+    },
+    "NoiseTexture2D": {
+      "class": "NoiseTexture2D",
+      "canonical_class": "NoiseTexture2D",
+      "compatibility_alias": null,
+      "file": ".godot/exported/133200997/export-158b03102b4a614860333d0fc1d4d597-event_driver.scn",
+      "phase": "main_scene_load_dependency",
+      "evidence_kinds": [
+        "binary_native_identifier",
+        "binary_resource_type"
+      ],
+      "modules": [
+        {
+          "name": "noise",
+          "enabled": false,
+          "requested_scons": false,
+          "generated_registration_exists": true,
+          "generated_registration_line": 205,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "noise",
+          "source": "modules/noise/register_types.cpp",
+          "line": 51
+        },
+        {
+          "module": "noise",
+          "source": "modules/noise/noise_texture_2d.h",
+          "line": 41
+        }
+      ]
+    },
+    "OpenXRActionMap": {
+      "class": "OpenXRActionMap",
+      "canonical_class": "OpenXRActionMap",
+      "compatibility_alias": null,
+      "file": ".godot/exported/133200997/export-a9d757fdde490682a87dc1ad8c7d3357-openxr_action_map.res",
+      "phase": "packaged_only_no_static_root_path",
+      "evidence_kinds": [
+        "binary_native_identifier",
+        "binary_resource_type"
+      ],
+      "modules": [
+        {
+          "name": "openxr",
+          "enabled": false,
+          "requested_scons": false,
+          "generated_registration_exists": true,
+          "generated_registration_line": 214,
+          "effective_macro_present": null,
+          "basis": "scons_plus_guarded_registry_no_frozen_macro_header"
+        }
+      ],
+      "engine_sources": [
+        {
+          "module": "openxr",
+          "source": "modules/openxr/register_types.cpp",
+          "line": 285
+        },
+        {
+          "module": "openxr",
+          "source": "modules/openxr/action_map/openxr_action_map.h",
+          "line": 40
+        }
+      ]
+    }
+  },
+  "fonts": "Both delivered Roboto-Medium.ttf.import and RobotoMono-Medium.ttf.import have multichannel_signed_distance_field=false at line 19. FreeType/text_server_adv enabled; msdfgen being disabled is not itself a missing ordinary-font dependency.",
+  "not_required_in_this_pck": [
+    "gltf: imported scenes are baked PackedScene resources; no GLTFDocument class references found",
+    "camera: Camera3D is a scene/core class, not the camera module",
+    "raycast: RayCast3D is a scene/core class, not the raycast module"
+  ],
+  "self_tests": {
+    "command": "python3 switch-crash-030/audit_pck_modules_tests.py",
+    "passed": 13,
+    "cases": [
+      "Old 0.3 missing-noise configuration blocks",
+      "Noise enabled closes reachable module gap",
+      "Strict mode blocks orphan OpenXR",
+      "Strict mode blocks orphan missing texture with required modules enabled",
+      "Reachable missing shader blocks default mode",
+      "Missing configured main scene blocks",
+      "Unknown binary resource type blocks",
+      "Unknown binary resource signature refuses parsing",
+      "PCK payload MD5 tampering refuses parsing",
+      "Effective header absence overrides requested SCons true",
+      "PCK/report SHA mismatch refuses packaging",
+      "Failed or non-strict reports refuse packaging; a strict matching report passes",
+      "Native input/report SHA mismatch refuses packaging"
+    ]
+  },
+  "reproduce_baseline": "python3 switch-crash-030/audit_pck_modules.py --pck switch-original-integration/release14/game.pck --engine switch-native-startup/engine --scons-env switch-crash-030/baseline/scons-env-0.3.0.json --module-registration switch-crash-030/baseline/register_module_types-0.3.0.cpp --output switch-crash-030/audit_modules_0.3.0.json",
+  "next_build_command": "python3 switch-crash-030/audit_pck_modules.py --pck PATH_TO_FINAL_GAME_PCK --engine switch-native-startup/engine --scons-env switch-native-startup/engine/.scons_env.json --module-registration switch-native-startup/engine/modules/register_module_types.gen.cpp --modules-header switch-native-startup/engine/modules/modules_enabled.gen.h --output switch-crash-030/audit_modules_final.json",
+  "exit_codes": {
+    "0": "Audit is unblocked or report/hash verification succeeded",
+    "1": "Invalid/unsupported input, hash/report guard refusal or parser failure",
+    "2": "Static dependency/module/resource closure blocked (or invalid CLI arguments)"
+  },
+  "not_verified": [
+    "Switch boot beyond old crash",
+    "shader correctness/driver limits",
+    "all dynamically constructed resource paths",
+    "physical input/audio/level gameplay"
+  ],
+  "usage": "audit_usage.json",
+  "current_report_schema": 2,
+  "historical_reports_note": "Earlier audit JSON with schema 1 is historical evidence, not accepted by the current packaging guard. Re-run the auditor when a current gate report is needed."
+}

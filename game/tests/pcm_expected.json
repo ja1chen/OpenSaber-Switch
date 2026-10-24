@@ -1,0 +1,14 @@
+{
+  "first_light": {
+    "frames": 1058400,
+    "sha256": "13c61824a3a20209b38199b3fa4352183f41984e4af4ccda41c7310c6339dde5"
+  },
+  "neon_tide": {
+    "frames": 1194968,
+    "sha256": "7bffaa28e1bfaa61507020335130c61e00cc0433c0d238eb6921f19a61a43b24"
+  },
+  "ember_drift": {
+    "frames": 1323000,
+    "sha256": "b7457ac47373b62f6383cfa42fe9a9eb6959310c6c4654431361a3bbcdb8a689"
+  }
+}

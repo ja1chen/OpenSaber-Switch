@@ -1,0 +1,1 @@
+First Light, Ember Drift, Neon Tide: original procedural audio and Easy/Normal charts for Open Saber Switch 0.2.0-rev3. No third-party recordings or compositions. MIT license. See each ORIGINAL-<song>.txt and assets/song_library_validation.json for exact content, duration and measured peaks.

@@ -1,0 +1,52 @@
+{
+  "result": "passed",
+  "fixtures": 102,
+  "checks_per_engine": 681,
+  "failures": [],
+  "execution": "Fresh isolated Godot project containing only the new installer, test script, and self-authored fixtures; no game autoloads or original downloader executed.",
+  "engines": [
+    {
+      "path": "tools/Godot_v4.8-dev7_linux.x86_64",
+      "version": "4.8-dev7 (official)",
+      "sha256": "6aea356032435e7af19dbfbf48dd20c5012a7dc1267eb8e92406f44e3584b5fd",
+      "log": "verification-official.log"
+    },
+    {
+      "path": "../switch-crash-030/host-profile/godot-noise-yes",
+      "version": "4.8-dev7 (custom_build)",
+      "sha256": "b8857aa74763e9d0cfe0ba115a48139d59c6abcb07d4bf76db4375395f8a80ed",
+      "log": "verification-host-profile.log"
+    }
+  ],
+  "source_sha256": {
+    "adapter/safe_song_install.gd": "204cf039ee93a40aa57926958b3bedddca246866c4d4b47615a82dab887b1cbb",
+    "tests/test_safe_song_install.gd": "288c3ece6ba1830405d66d02ad92e7e0a8ee11e992bc78625615e1080fe28f97",
+    "tools/make_song_install_fixtures.py": "d5307e2e953ea7814f7089fe2b3d81fe932eb1830c435b8616d7849823d15a3e",
+    "tests/fixtures/song_install/manifest.json": "1c01f7f5979395f61c21855cfd0fa0348957f1e69f7bd8e3c1e3143324915c04"
+  },
+  "network_used": false,
+  "ports_listened": false,
+  "third_party_downloader_executed": false,
+  "archive_bounds": {
+    "archive_bytes": 67108864,
+    "single_expanded_file_bytes": 67108864,
+    "total_expanded_bytes": 134217728,
+    "entries": 512
+  },
+  "streaming": "ZIP is retained once (at most 64 MiB). Expanded files stream directly into private staging through 32 KiB input and at most 64 KiB ring/output buffers. No 128 MiB expanded-file dictionary is retained.",
+  "metadata_bounds": {
+    "json_file_bytes": 8388608,
+    "json_depth": 48,
+    "json_nodes": 250000,
+    "difficulty_entries": 512
+  },
+  "observed_expected_diagnostics": "Corrupt DEFLATE/CRC fixtures produce native zlib errors; the non-finite number fixture produces an exponent warning. The bare host-profile test also reports a missing global class cache, then completes all checks successfully.",
+  "not_verified": [
+    "Nintendo Switch hardware execution and whole-process peak memory",
+    "Actual network downloads, private/paid songs, or original downloader execution",
+    "Audio/image decoder validity or image decoded dimensions; only supported filename formats, in-directory references, and byte limits are checked",
+    "Protection against a hostile separate process concurrently replacing private user-data directories; caller should serialize installs"
+  ],
+  "deduplication": "Destination is song- plus the first 32 hexadecimal SHA-256 characters of the complete ZIP, independent of temporary download filename.",
+  "transaction": "Only user://OpenSaber/Songs is accepted. No overwrite. Hidden unique staging is renamed after all checks. Cancel/failure cleans only that staging directory; cleanup_warning is returned if cleanup cannot complete."
+}
