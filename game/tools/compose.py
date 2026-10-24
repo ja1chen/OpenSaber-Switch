@@ -72,7 +72,7 @@ def main_scene(s):
  return s[:idx]+node+s[idx:] if idx>=0 else s+node
 edit('game/BeepSaber_Game.tscn',main_scene)
 def main(s):
- s=s.replace('var version := "0.5.0"','var version := "Switch 0.3.8-controls"\nvar _unpause_in_progress := false')
+ s=s.replace('var version := "0.5.0"','var version := "Switch 0.3.9-ui3"\nvar _unpause_in_progress := false')
  s=re.sub(r'^@onready var (cube_template).*\n','',s,flags=re.M)
  s=s.replace('\tif not vr.inVR:\n\t\txr_origin.add_child(preload("res://OQ_Toolkit/OQ_ARVROrigin/Feature_VRSimulator.tscn").instantiate())\n','')
  s=s.replace('.presize(100)', '.presize(16)',1).replace('.presize(100)', '.presize(8)',1)
@@ -103,6 +103,11 @@ edit('game/event_driver.gd',lambda s:sub(s,'\tif not RenderingServer.get_renderi
 for p in (OUT/'game/scripts/GameState').glob('*.gd'):
  edit(p.relative_to(OUT),lambda s:s.replace('game.song_player.stop()', 'game.song_player.stream_paused = true') if p.name=='Paused.gd' else s)
 edit('game/scripts/GameState/MapSelection.gd',lambda s:s.replace('game.show_MapSourceDialogs(true)','game.show_MapSourceDialogs(false)'))
+edit('game/scripts/GameState/NewHighscore.gd',lambda s:func(s,'_ready','''func _ready(game: BeepSaber_Game) -> void:
+	# TV results do not use the original VR name buttons or custom keyboard.
+	# Preserve the record through the existing local save path, then show results.
+	game._submit_highscore("Switch Player")
+'''))
 # In VR these are separate physical panels. On TV the source chooser would
 # cover the settings page, so it is opened explicitly by Online songs only.
 edit('game/scripts/GameState/Settings.gd',lambda s:sub(s,'game.show_MapSourceDialogs(true)','game.show_MapSourceDialogs(false)'))

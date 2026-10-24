@@ -17,6 +17,7 @@ FONT_SHA = "67d4725c08cb4cd127f4afb3b0cdfef5fb048b30ee1fd44ff8fea1083a9a9485"
 
 def verify_test_result(name, text):
     markers={"input_flow":"Y_INPUT_RESULT", "ui_font":"TITLE_UI_RESULT", "accel_game":"ACCEL_GAME_RESULT", "arm_integration":"ARM_INTEGRATION_RESULT", "particle_lifecycle":"PARTICLE_LIFECYCLE_RESULT", "dependency_delta":"DEPENDENCY_DELTA"}
+    markers["tv_layout"]="TV_LAYOUT_RESULT"
     marker=markers[name]
     lines=[line[len(marker):].strip() for line in text.splitlines() if line.startswith(marker)]
     v.require(len(lines)==1,"Missing or duplicate test result: "+name)
@@ -124,7 +125,7 @@ def main():
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
         out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)
-        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[])]
+        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:

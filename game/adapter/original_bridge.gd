@@ -6,6 +6,10 @@ var game: BeepSaber_Game
 var motion: Node
 var layer := CanvasLayer.new()
 var hint := Label.new()
+var gameplay_hud := Control.new()
+var hud_score := Label.new()
+var hud_combo := Label.new()
+var hud_accuracy := Label.new()
 var song_title_fonts = preload("res://switch_adapter/song_title_fonts.gd").new()
 var feedback := Label.new()
 var control_status := Label.new()
@@ -98,6 +102,20 @@ func _ready() -> void:
 	flash.size = Vector2(1280,720)
 	flash.color = Color(0,0,0,0)
 	layer.add_child(flash)
+	gameplay_hud.name = "GameplayHUD"
+	gameplay_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(gameplay_hud)
+	for item in [[hud_score,Rect2(28,24,280,42),30],[hud_combo,Rect2(28,70,240,72),24],[hud_accuracy,Rect2(1020,24,232,76),26]]:
+		var label: Label = item[0]
+		label.position = item[1].position
+		label.size = item[1].size
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_font_size_override("font_size",item[2])
+		label.add_theme_color_override("font_outline_color",Color.BLACK)
+		label.add_theme_constant_override("outline_size",5)
+		gameplay_hud.add_child(label)
+	hud_accuracy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gameplay_hud.hide()
 	hint.hide() # Never flash the bottom control guide during startup or menus.
 	hint.position = Vector2(20,590)
 	hint.size = Vector2(1240,125)
@@ -146,8 +164,12 @@ func _finish_setup() -> void:
 	game.right_controller.position = Vector3(0.3,1.05,0.05)
 	game.left_ui_raycast.set_process(false)
 	game.right_ui_raycast.set_process(false)
+	for ray in [game.left_ui_raycast,game.right_ui_raycast]:
+		ray.active = false
+		ray.set_physics_process(false)
 	_flat_panel(game.main_menu,Rect2(292,86,946,540))
 	_flat_panel(game.pause_menu,Rect2(340,160,600,400))
+	_configure_pause_buttons()
 	# Preserve the original controls, but give six-axis trim rows enough TV
 	# width. Otherwise their minimum size pushes toggles beyond the viewport.
 	game.settings_panel.size.x = 1120
@@ -166,7 +188,7 @@ func _finish_setup() -> void:
 		setting.text = "Second-window " + ("view" if setting == game.settings_panel.spectator_view_control else "HUD") + ": unavailable on Switch"
 		setting.tooltip_text = "The main TV game view and score HUD remain active. Switch does not provide the original separate desktop spectator window."
 
-	# Preserve the upstream name entry keyboard, with TV-sized original controls.
+	# Keep the original keyboard for song searches; records skip name entry.
 	_flat_panel(game.name_selector_canvas,Rect2(400,344,480,52))
 	_flat_panel(game.highscore_keyboard.get_node("OQ_UI2DCanvas_TextInput"),Rect2(320,400,640,45))
 	_flat_panel(game.highscore_keyboard.get_node("OQ_UI2DCanvas_Keyboard"),Rect2(170,450,940,180))
@@ -200,11 +222,7 @@ func _finish_setup() -> void:
 	lan_panel.closed.connect(_local_upload_closed)
 	lan_panel.installed.connect(func(_result: Dictionary) -> void: game.menu._load_playlists())
 
-	game.multiplier_label.scale = Vector3.ONE * 2.5
-	game.point_label.scale = Vector3.ONE * 2.5
-	game.multiplier_label.position = Vector3(-0.95,1.9,-0.3)
-	game.point_label.position = Vector3(0.95,1.9,-0.3)
-	game.percent_indicator.position = Vector3(0.95,1.48,-0.3)
+	# The original score nodes keep their data updates; presentation uses a TV HUD.
 	game.endscore.position = Vector3(0,1.7,-0.8)
 	game.endscore.scale = Vector3.ONE * 2.3
 	menu_controls = [game.menu.songs_menu,game.menu.diff_menu,game.menu.get_node("Play_Button"),game.menu.get_node("Settings_Button"),game.menu.playlist_selector,game.menu.get_node("LoadPlaylists_Button"),game.menu.get_node("Exit_Button"),game.menu.get_node("Search_Button"),game.menu.delete_button,catalog_button]
@@ -234,6 +252,34 @@ func _flat_panel(canvas: OQ_UI2DCanvas, bounds: Rect2) -> void:
 				if child.get_theme_font_size(name) < readable: child.add_theme_font_size_override(name, readable)
 		if child is BaseButton or child is ItemList or child is Range: child.focus_mode = Control.FOCUS_ALL
 	panels.append([canvas,control])
+
+func _configure_pause_buttons() -> void:
+	var panel := game.pause_menu.ui_control
+	var names := ["continue","restart","mainmenu"]
+	for i in names.size():
+		var button := panel.get_node(names[i]) as Button
+		button.focus_neighbor_top = button.get_path_to(panel.get_node(names[posmod(i-1,names.size())]))
+		button.focus_neighbor_bottom = button.get_path_to(panel.get_node(names[(i+1)%names.size()]))
+		button.focus_entered.connect(_set_pause_button_selected.bind(button,true))
+		button.focus_exited.connect(_set_pause_button_selected.bind(button,false))
+		_set_pause_button_selected(button,false)
+
+func _set_pause_button_selected(button: Button, selected: bool) -> void:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("ffd45c") if selected else Color("151923")
+	style.border_color = Color("ffd45c") if selected else Color("717987")
+	style.set_border_width_all(4 if selected else 2)
+	style.set_corner_radius_all(6)
+	for state in ["normal","hover","pressed"]:
+		button.add_theme_stylebox_override(state,style)
+	var focus := StyleBoxFlat.new()
+	focus.bg_color = Color.TRANSPARENT
+	focus.border_color = Color.WHITE
+	focus.set_border_width_all(3)
+	focus.set_corner_radius_all(6)
+	button.add_theme_stylebox_override("focus",focus)
+	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
+		button.add_theme_color_override(state,Color("10131a") if selected else Color.WHITE)
 
 func _physics_process(dt: float) -> void:
 	if not initialized: return
@@ -310,6 +356,7 @@ func _update_body(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not initialized: return
+	_update_tv_presentation()
 	_update_hint_visibility()
 	control_status.visible = Time.get_ticks_msec() < control_status_until_msec and game.gamestate in [game.gamestate_playing, game.gamestate_paused]
 	for panel in panels:
@@ -323,9 +370,9 @@ func _process(dt: float) -> void:
 	catalog_button.disabled = _local_upload_busy()
 	keyboard_purpose.visible = (game.highscore_keyboard.visible or online_keyboard.visible) and not lan_panel.visible
 	if keyboard_purpose.visible:
-		var record := game.gamestate == game.gamestate_newhighscore
-		keyboard_purpose.position.y = 310.0 if record else 366.0
-		keyboard_purpose.text = "New record: your name (optional). Enter saves; B skips." if record else ("Search BeatSaver songs. Enter searches; B cancels." if online_keyboard.visible else "Search local songs. Enter confirms; B cancels.")
+		keyboard_purpose.position = Vector2(170,366)
+		keyboard_purpose.size.x = 940.0
+		keyboard_purpose.text = "Search BeatSaver songs. Enter searches; B cancels." if online_keyboard.visible else "Search local songs. Enter confirms; B cancels."
 	frame_count += 1
 	frame_sum += dt
 	frame_max = maxf(frame_max,dt)
@@ -357,7 +404,6 @@ func _process(dt: float) -> void:
 	elif game.gamestate == game.gamestate_paused: guide = "Y: switch control mode (%s) | B/+: resume | D-pad + A: select" % {"dynamic":"Dynamic shoulder", "accel":"Accel height EXP", "shoulder":"Original shoulder"}[control_mode]
 	elif game.gamestate == game.gamestate_settings: guide = "A operates selected setting; Apply saves. B cancels changes and returns."
 	elif game.gamestate == game.gamestate_mapcomplete: guide = "Result: A retries this difficulty. B returns to songs."
-	elif game.gamestate == game.gamestate_newhighscore: guide = "New record: D-pad and A use the original keyboard; Enter saves your name. B skips saving."
 	hint.text = "L: left recenter | R: right recenter | A: confirm | B: cancel | +: pause | -: diagnostics\n" + guide + "\nLeft: %s   Right: %s%s" % [left.get("status","?"),right.get("status","?")," | "+frame_text if diagnostic else ""]
 	if control_mode == "accel" and hint.visible:
 		hint.text += "\nAccel L: %s | R: %s (automatic reference; no hold required)" % [_accel_status_label("left"), _accel_status_label("right")]
@@ -367,7 +413,26 @@ func _update_hint_visibility() -> void:
 	# score/combo, error messages and the mode selector keep their own rules.
 	hint.visible = game.gamestate == game.gamestate_paused and Map.current_info != null and game.song_player.stream != null and game.song_player.stream_paused
 
+func _update_tv_presentation() -> void:
+	# Keep statistics out of the note lane and independent of camera/body motion.
+	game.multiplier_label.hide()
+	game.point_label.hide()
+	game.percent_indicator.hide()
+	gameplay_hud.visible = game.gamestate in [game.gamestate_playing,game.gamestate_paused]
+	hud_score.text = (game.point_label.mesh as TextMesh).text
+	hud_combo.text = (game.multiplier_label.mesh as TextMesh).text
+	hud_accuracy.text = "Hit rate\n" + game.percent_indicator.label.text
+	var menu_overlay := game.gamestate in [game.gamestate_paused,game.gamestate_mapcomplete,game.gamestate_newhighscore]
+	for saber in [game.left_saber,game.right_saber]:
+		saber.visible = not menu_overlay
+	for ray in [game.left_ui_raycast,game.right_ui_raycast]:
+		ray.hide()
+
 func _state_changed() -> void:
+	_update_tv_presentation()
+	for saber in [game.left_saber,game.right_saber]:
+		saber.saber_visual.tail.last_pos.clear()
+		saber.saber_visual.tail.imm_geo.clear_surfaces()
 	mode_toggle_down = Input.is_action_pressed("switch_control_mode")
 	_update_hint_visibility()
 	if lan_panel != null and lan_panel.visible and game.gamestate != game.gamestate_mapselection: lan_panel.cancel_and_close()
@@ -382,20 +447,14 @@ func _state_changed() -> void:
 	rotation_history.clear()
 	previous_state = game.gamestate
 	ready_frames = {"left":0,"right":0}
-	game.endscore.position.y = 2.1 if game.gamestate == game.gamestate_newhighscore else 1.65
-	game.endscore.scale = Vector3.ONE * (2.0 if game.gamestate == game.gamestate_newhighscore else 2.3)
+	game.endscore.position.y = 1.65
+	game.endscore.scale = Vector3.ONE * 2.3
 	if game.gamestate == game.gamestate_mapselection: game.menu.songs_menu.grab_focus()
 	elif game.gamestate == game.gamestate_paused:
 		# Synchronize flattened visibility before assigning controller focus.
 		game.pause_menu.ui_control.visible = game.pause_menu.is_visible_in_tree()
-		_focus_first(game.pause_menu.ui_control)
+		game.pause_menu.ui_control.get_node("continue").grab_focus()
 	elif game.gamestate == game.gamestate_settings: _focus_first(game.settings_panel)
-	elif game.gamestate == game.gamestate_newhighscore:
-		game.highscore_keyboard._text_edit.placeholder_text = "Name for this local high score"
-		game.highscore_keyboard._text_edit.text = "Switch Player"
-		game.highscore_keyboard._on_TextEdit_text_changed()
-		game.highscore_keyboard._text_edit.set_caret_column(game.highscore_keyboard._text_edit.text.length())
-		focus_keyboard(true)
 
 func focus_keyboard(prefer_enter: bool = false) -> void:
 	if not game.highscore_keyboard.visible: return
@@ -428,7 +487,8 @@ func _input(event: InputEvent) -> void:
 	if event.is_echo(): return
 	if game.gamestate == game.gamestate_paused and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
 		var pause_controls: Array[Control] = []
-		for child in game.pause_menu.ui_control.find_children("*","BaseButton",true,false):
+		for name in ["continue","restart","mainmenu"]:
+			var child := game.pause_menu.ui_control.get_node(name) as Button
 			if child.is_visible_in_tree() and not child.disabled: pause_controls.append(child)
 		if not pause_controls.is_empty():
 			var index := pause_controls.find(get_viewport().gui_get_focus_owner())

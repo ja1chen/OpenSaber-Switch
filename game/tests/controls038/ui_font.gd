@@ -50,7 +50,7 @@ func run() -> void:
  game.show_MapSourceDialogs(false)
  game.start_map(info,info.difficulty_beatmaps[0]);await frames(8)
  check(not bridge.hint.visible,"playing bottom hint hidden")
- check(game.point_label.visible and game.multiplier_label.visible,"score and combo preserved")
+ check(bridge.gameplay_hud.visible and not bridge.hud_score.text.is_empty() and not bridge.hud_combo.text.is_empty(),"TV score and combo preserved")
  bridge.cut_feedback("HIT",100,true);await frames()
  check(bridge.feedback.visible,"hit feedback preserved")
  game._transition_game_state(game.gamestate_paused);await frames()
