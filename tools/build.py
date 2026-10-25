@@ -27,6 +27,7 @@ def verify_test_result(name, text):
     markers["motion_pipeline"]="MOTION_PIPELINE_RESULT"
     markers["render_preparation"]="RENDER_PREPARATION_RESULT"
     markers["stage_lighting"]="STAGE_LIGHTING_RESULT"
+    markers["menu_preview"]="MENU_PREVIEW_RESULT"
     marker=markers[name]
     lines=[line[len(marker):].strip() for line in text.splitlines() if line.startswith(marker)]
     v.require(len(lines)==1,"Missing or duplicate test result: "+name)
@@ -143,7 +144,7 @@ def main():
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
         out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)
-        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("render_preparation",[]),("stage_lighting",[])]
+        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:

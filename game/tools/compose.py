@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.11-menu2'
+GAME_VERSION='0.3.12-menu3'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -156,6 +156,8 @@ edit('OQ_Toolkit/vr_autoload.gd',lambda s:func(s,'initialize','''func initialize
 	inVR = false'''))
 # Retain original menu, discovery/metadata, sort, difficulty, settings, records.
 def menu(s):
+ s=sub(s,'var song_preview_transition_time := 1.0','var song_preview_transition_time := 1.0\nvar _startup_preview_ready := false')
+ s=sub(s,'func _ready() -> void:\n','func _ready() -> void:\n\tcall_deferred("_enable_preview_after_startup")\n')
  s=re.sub(r'^@export var song_uploader_ref.*\n','',s,flags=re.M)
  s=s.replace('preload("res://game/scripts/BackgroundImgLoader.gd")','preload("res://switch_adapter/cover_loader.gd")')
  start=s.index('\t#copy sample songs');end=s.index('\tvar songs_with_modify_times',start)
@@ -167,14 +169,40 @@ def menu(s):
  s=s.replace('func _on_Delete_Button_button_up() -> void:\n','func _on_Delete_Button_button_up() -> void:\n\tif current_selected < 0 or current_selected >= _currently_selected_songlist_ref.size(): return\n\tif _currently_selected_songlist_ref[current_selected].filepath.begins_with("res://"): return\n')
  s=s.replace('func _delete_map(map: MapInfo) -> void:\n','func _delete_map(map: MapInfo) -> void:\n\tif map == null or not map.filepath.begins_with(Constants.APPDATA_PATH + "Songs/"): return\n')
  start=s.index('\tplay_preview(FileAccess.');end=s.index('\n\tdiff_menu.clear()',start)
- s=s[:start]+'''\tsong_preview.stop()
+ s=s[:start]+'\t_play_selected_song_preview()\n'+s[end:]
+ s=sub(s,"func play_preview(buffer: PackedByteArray, start_time: float = 0.0, duration: float = -1.0, buffer_data_type_hint: String = 'ogg') -> void:\n", "func play_preview(buffer: PackedByteArray, start_time: float = 0.0, duration: float = -1.0, buffer_data_type_hint: String = 'ogg') -> void:\n\tif not _startup_preview_ready: return\n")
+ s+='''
+func _preview_menu_visible() -> bool:
+	if not beepsaber_game.is_node_ready(): return false
+	var bridge := beepsaber_game.get_node("SwitchAdapter")
+	return bridge.initialized and is_visible_in_tree() and beepsaber_game.main_menu.is_visible_in_tree() and beepsaber_game.gamestate == beepsaber_game.gamestate_mapselection and not beepsaber_game._map_start_in_progress and not beepsaber_game.map_source_dialogs.visible and not bridge.lan_panel.visible and beepsaber_game.get_node_or_null("GodotSplash") == null
+
+func _enable_preview_after_startup() -> void:
+	# Child menu ready/playlist selection precedes the parent's TV setup and
+	# the splash fade. Wait for a completed menu draw, not an elapsed timeout.
+	while not _startup_preview_ready:
+		while not _preview_menu_visible(): await get_tree().process_frame
+		if DisplayServer.get_name() == "headless": await get_tree().process_frame
+		else: await RenderingServer.frame_post_draw
+		await get_tree().process_frame
+		if not _preview_menu_visible(): continue
+		_startup_preview_ready = true
+		_play_selected_song_preview()
+
+func _play_selected_song_preview() -> void:
+	song_preview.stop()
 	($song_prev/stop_prev as Timer).stop()
+	if not _startup_preview_ready or not _preview_menu_visible(): return
+	if current_selected < 0 or current_selected >= _currently_selected_songlist_ref.size(): return
+	if main_song_player_ref.playing: return
+	# Use the current selection; an earlier startup selection may be stale.
+	var map := _currently_selected_songlist_ref[current_selected]
 	song_preview.stream = preload("res://switch_adapter/audio_loader.gd").load_song(map.filepath + map.song_filename)
-	if song_preview.stream and not main_song_player_ref.playing:
+	if song_preview.stream:
 		song_preview.volume_db = -12.0
 		song_preview.play(map.preview_start_time)
 		($song_prev/stop_prev as Timer).start(maxf(0.1, map.preview_duration))
-'''+s[end:]
+'''
  s=func(s,'_on_stop_prev_timeout','func _on_stop_prev_timeout() -> void:\n\tsong_preview.stop()')
  s=s.replace('\tawait keyboard.ready','\tadd_child(_bg_img_loader)\n\tif not keyboard.is_node_ready(): await keyboard.ready')
  s=re.sub(r'\tif song_uploader_ref.*?\n\t\$version', '\t$upload_url.text = "Local songs + online catalog"\n\t$version',s,flags=re.S)
