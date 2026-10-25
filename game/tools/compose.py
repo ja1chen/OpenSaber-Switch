@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.20-sync1'
+GAME_VERSION='0.3.21-stage2'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -468,8 +468,75 @@ func update_stage_beat(beat: float) -> void:
 '''
  return s
 edit('game/event_driver.gd',stage_driver)
+def stage_color_driver(s):
+ s=sub(s,'const StageRotation = preload("res://switch_adapter/stage_rotation.gd")','''const StageColors = preload("res://switch_adapter/stage_colors.gd")
+var _stage_color_tracks: Array = []
+var _stage_color_channels: Array = []
+var _stage_color_protected: Dictionary = {}
+var _stage_color_previous: Array[Color] = []
+var _stage_channel_previous: Array[Color] = []
+var _ring_original_materials: Array[Material] = []
+var _ring_color_materials: Array[StandardMaterial3D] = []
+const StageRotation = preload("res://switch_adapter/stage_rotation.gd")''')
+ s=sub(s,'\t\t\t_ring_positions.append(ring.position)','''\t\t\t_ring_positions.append(ring.position)
+			var material := (ring as MeshInstance3D).material_override
+			_ring_original_materials.append(material)
+			_ring_color_materials.append(material.duplicate() as StandardMaterial3D)''')
+ s=sub(s,'func reset_stage_motion(rotation_data: Dictionary = {}, legacy_rotation: bool = false) -> void:\n','func reset_stage_motion(rotation_data: Dictionary = {}, legacy_rotation: bool = false) -> void:\n\t_clear_stage_colors()\n')
+ s=sub(s,'\tif disabled or _stage_rotation_tracks.is_empty(): return','\tif disabled: return\n\tif _stage_rotation_tracks.is_empty():\n\t\t_apply_stage_colors(beat)\n\t\treturn')
+ s=s.replace('\t\t\tif index < _stage_rotation_tracks.size():','\t\t\tif index < _stage_rotation_tracks.size():')
+ s=s.rstrip()+'''
+	_apply_stage_colors(beat)
+
+func _clear_stage_colors() -> void:
+	_stage_color_tracks = []
+	_stage_color_channels = []
+	_stage_color_protected = {}
+	_stage_color_previous = []
+	_stage_channel_previous = []
+	for index in _ring_original_materials.size():
+		(ring_holder.get_child(index) as MeshInstance3D).material_override = _ring_original_materials[index]
+
+func configure_stage_colors(data: Dictionary, protected_channels: Dictionary, left: Color, right: Color) -> void:
+	_stage_color_tracks = data.get("tracks",[])
+	_stage_color_channels = data.get("channels",[])
+	_stage_color_protected = protected_channels.duplicate()
+	_stage_color_previous.resize(_stage_color_tracks.size())
+	_stage_color_previous.fill(Color(-1,-1,-1,-1))
+	_stage_channel_previous.resize(_stage_color_channels.size())
+	_stage_channel_previous.fill(Color(-1,-1,-1,-1))
+	left_color = left
+	right_color = right
+	for index in _stage_color_tracks.size():
+		if not _stage_color_tracks[index].is_empty():
+			(ring_holder.get_child(index) as MeshInstance3D).material_override = _ring_color_materials[index]
+	update_stage_beat(0.0)
+
+func _apply_stage_colors(beat: float) -> void:
+	for index in _stage_color_tracks.size():
+		var color := StageColors.sample(_stage_color_tracks[index],beat,left_color,right_color)
+		if not color.is_equal_approx(_stage_color_previous[index]):
+			var lit := (_ring_original_materials[index] as StandardMaterial3D).albedo_color + color
+			lit.a = 1.0
+			_ring_color_materials[index].albedo_color = lit
+			_stage_color_previous[index] = color
+	for channel in _stage_color_channels.size():
+		if _stage_color_protected.has(channel): continue
+		var color := StageColors.sample(_stage_color_channels[channel],beat,left_color,right_color)
+		if color.is_equal_approx(_stage_channel_previous[channel]): continue
+		_stage_channel_previous[channel] = color
+		if color.v <= 0.001: turn_light_off(channel)
+		else: turn_light_on(channel,color)
+'''
+ return s
+edit('game/event_driver.gd',stage_color_driver)
+edit('game/Map.gd',lambda s:sub(sub(sub(s,
+ 'static var stage_rotation: Dictionary = {}','static var stage_rotation: Dictionary = {}\nstatic var stage_colors: Dictionary = {}'),
+ '\tstage_rotation = {}','\tstage_rotation = {}\n\tstage_colors = {}'),
+ '\tstage_rotation = rotation','\tvar colors := preload("res://switch_adapter/stage_colors.gd").build(map_data,rotation.get("mapping",[]),stage_clock)\n\tif not colors.ok:\n\t\tlast_load_error = colors.error\n\t\treturn false\n\tstage_rotation = rotation\n\tstage_colors = colors'))
+
 edit('game/scripts/GameState/Playing.gd',lambda s:sub(s,'\tvar look_ahead := current_beat + BEATS_AHEAD','\tgame.event_driver.update_stage_beat(current_beat)\n\tvar look_ahead := current_beat + BEATS_AHEAD'))
-edit('game/BeepSaber_Game.gd',lambda s:sub(s,'initialize(event_driver, Map.event_stack, Map.color_left, Map.color_right)','initialize(event_driver, Map.event_stack, Map.color_left, Map.color_right, Map.stage_rotation)'))
+edit('game/BeepSaber_Game.gd',lambda s:sub(s,'initialize(event_driver, Map.event_stack, Map.color_left, Map.color_right)','initialize(event_driver, Map.event_stack, Map.color_left, Map.color_right, Map.stage_rotation, Map.stage_colors)'))
 edit('game/BeepSaber_Game.gd',lambda s:sub(s,'func _main_menu_button() -> void:\n','func _main_menu_button() -> void:\n\tevent_driver.reset_stage_motion()\n'))
 
 

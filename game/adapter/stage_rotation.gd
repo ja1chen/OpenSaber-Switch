@@ -100,26 +100,37 @@ static func build(data: Dictionary, clock: Dictionary = {}) -> Dictionary:
 			else: keys.append(key)
 			angle = target
 		channels.append({"group":channel.group,"axis":channel.axis,"index":channel.index,"keys":keys,"travel":travel})
-	# Select an expressive axis once for each sampled emitter, avoiding axis
-	# cancellation or edge-on squares when projecting foreign stage geometry.
-	var group_ids: Array = []
+	# Prioritize authored continuous motion in the visible foreground. Ranking
+	# changes only the projection, never key times, angles, holds or easing.
+	var best_groups: Dictionary = {}
 	for channel: Dictionary in channels:
-		if channel.travel > 0.001 and not group_ids.has(channel.group): group_ids.append(channel.group)
-	group_ids.sort()
+		if channel.travel <= 0.001: continue
+		channel.activity = activity(channel["keys"])
+		var group: int = channel.group
+		if not best_groups.has(group) or channel.activity > best_groups[group].activity:
+			best_groups[group] = channel
+	var group_ids: Array = best_groups.keys()
+	group_ids.sort_custom(func(a,b): return best_groups[a].activity > best_groups[b].activity if best_groups[a].activity != best_groups[b].activity else a < b)
 	var tracks: Array = []
+	var mapping: Array = []
 	for ring in RING_COUNT:
 		var best: Dictionary = {}
 		if not group_ids.is_empty():
-			var group_id: int = group_ids[mini(group_ids.size()-1,int(ring*group_ids.size()/float(RING_COUNT))) ]
+			var group_id: int = group_ids[ring % group_ids.size()]
+			best = best_groups[group_id]
 			for channel: Dictionary in channels:
-				if channel.group != group_id: continue
-				if channel.index == ring and (best.is_empty() or channel.travel > best.travel): best = channel
-			# A sparse source filter may not address this sampled emitter.
-			if best.is_empty():
-				for channel: Dictionary in channels:
-					if channel.group == group_id and (best.is_empty() or channel.travel > best.travel): best = channel
+				if channel.group == group_id and channel.index == ring and channel.get("activity",0.0) >= float(best.activity)*0.75:
+					best = channel
 		tracks.append(best.get("keys",[]))
-	return {"ok":true,"tracks":tracks if not group_ids.is_empty() else [],"source_groups":group_ids.size(),"keys":count,"projection":"fixed_stage_dominant_axis"}
+		mapping.append({"group":best.get("group",-1),"index":best.get("index",ring),"axis":best.get("axis",0),"activity":best.get("activity",0.0)})
+	return {"ok":true,"tracks":tracks if not group_ids.is_empty() else [],"mapping":mapping if not group_ids.is_empty() else [],"source_groups":group_ids.size(),"keys":count,"projection":"visible_authored_motion"}
+
+static func activity(keys: Array) -> float:
+	var duration := 0.0
+	for i in range(1,keys.size()):
+		if keys[i].p == 0 and keys[i].e >= 0 and absf(keys[i].r-keys[i-1].r)>0.001:
+			duration += maxf(0.0,keys[i].b-keys[i-1].b)
+	return duration + minf(keys.size()*0.0001,0.1)
 
 static func eased(value: float, easing: int) -> float:
 	var transitions := [Tween.TRANS_QUAD,Tween.TRANS_SINE,Tween.TRANS_CUBIC,Tween.TRANS_QUART,Tween.TRANS_QUINT,Tween.TRANS_EXPO,Tween.TRANS_CIRC,Tween.TRANS_BACK,Tween.TRANS_ELASTIC,Tween.TRANS_BOUNCE]
