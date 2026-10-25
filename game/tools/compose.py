@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.9-motion5'
+GAME_VERSION='0.3.11-menu2'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -78,7 +78,39 @@ def main(s):
  s=re.sub(r'^@onready var (cube_template).*\n','',s,flags=re.M)
  s=s.replace('\tif not vr.inVR:\n\t\txr_origin.add_child(preload("res://OQ_Toolkit/OQ_ARVROrigin/Feature_VRSimulator.tscn").instantiate())\n','')
  s=s.replace('.presize(100)', '.presize(16)',1).replace('.presize(100)', '.presize(8)',1)
+ s=sub(s,'var _in_wall := false','var _in_wall := false\nvar _map_start_in_progress := false\nvar _render_preparation = preload("res://switch_adapter/render_preparation.gd").new()')
+ s=sub(s,'func _ready() -> void:\n','func _ready() -> void:\n\tadd_child(_render_preparation)\n\t$pre_renderer.process_mode = Node.PROCESS_MODE_DISABLED\n')
+ s=sub(s,'func start_map(info: MapInfo, map_difficulty: DifficultyInfo) -> void:\n','''func start_map(info: MapInfo, map_difficulty: DifficultyInfo) -> void:
+	if _map_start_in_progress: return
+	_map_start_in_progress = true
+	menu.song_preview.stop()
+	if not await _render_preparation.begin(self):
+		_render_preparation.finish(false)
+		_map_start_in_progress = false
+		return
+	var map_started := Time.get_ticks_usec()
+''')
+ s=sub(s,'\t\tvr.log_error("Could not read map data from " + map_filename)','\t\tvr.log_error("Could not read map data from " + map_filename)\n\t\t_render_preparation.finish(false)\n\t\t_map_start_in_progress = false\n\t\treturn')
+ s=sub(s,'\tif not Map.load_beatmap(info, map_difficulty, map_data):\n\t\treturn','\tif not Map.load_beatmap(info, map_difficulty, map_data):\n\t\t_render_preparation.finish(false)\n\t\t_map_start_in_progress = false\n\t\treturn\n\t_render_preparation.record_stage("map_load", map_started)')
  s=s.replace('AudioStreamOggVorbis.load_from_file(info.filepath + info.song_filename)','preload("res://switch_adapter/audio_loader.gd").load_song(info.filepath + info.song_filename)')
+ s=sub(s,'''\tif Map.event_stack.is_empty():
+\t\tevent_driver.set_all_on(Map.color_left, Map.color_right)
+\telse:
+\t\tevent_driver.set_all_off()''', '\tvar stage_report := preload("res://switch_adapter/stage_lighting.gd").initialize(event_driver, Map.event_stack, Map.color_left, Map.color_right)\n\tprint("STAGE_LIGHTING ", JSON.stringify(stage_report))')
+ s=sub(s,'\tsong_player.stream = preload("res://switch_adapter/audio_loader.gd")','\tvar audio_started := Time.get_ticks_usec()\n\tsong_player.stream = preload("res://switch_adapter/audio_loader.gd")')
+ s=sub(s,'\t_audio_synced_after_restart = false\n','\t_render_preparation.record_stage("audio_load", audio_started)\n\tif song_player.stream == null:\n\t\t_render_preparation.finish(false)\n\t\t_map_start_in_progress = false\n\t\treturn\n\t_render_preparation.finish(true)\n\t_map_start_in_progress = false\n\t_audio_synced_after_restart = false\n')
+ s=func(s,'_on_ScenePool_new_scene_instanced','''func _on_ScenePool_new_scene_instanced(obj: Node3D, during_presizing: bool) -> void:
+	track.add_child(obj)
+	if during_presizing:
+		if obj is BeepCube or obj is ChainLink: obj.hide_cube()
+		else: obj.visible = false
+''')
+ s=sub(s,'''\t#render common assets for a couple of frames to prevent performance issues when loading them mid game
+\t($pre_renderer as Node3D).visible = true
+\tawait get_tree().process_frame
+\tawait get_tree().process_frame
+\tawait get_tree().process_frame
+\t($pre_renderer as Node3D).queue_free()''','\t# Real draw completion is handled before the first song by RenderPreparation.')
  s=s.replace('\t_audio_synced_after_restart = false\n','\t_audio_synced_after_restart = false\n\tsong_player.stream_paused = false\n')
  s=func(s,'recenter','func recenter() -> void:\n\tpass # Fixed TV camera; per-hand neutral belongs to the Switch bridge.')
  s=re.sub(r'\t# to allow extending/sheething.*?\t# check for saber rumble','\t# check for saber rumble',s,flags=re.S)

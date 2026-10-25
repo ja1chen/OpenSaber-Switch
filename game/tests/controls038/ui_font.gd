@@ -48,7 +48,7 @@ func run() -> void:
  check(cat.get_node("song_data").text.contains(TITLE),"online details uses real metadata path, preview disabled")
  bridge.open_catalog_sources();await frames();check(not bridge.hint.visible,"online bottom hint hidden")
  game.show_MapSourceDialogs(false)
- game.start_map(info,info.difficulty_beatmaps[0]);await frames(8)
+ await game.start_map(info,info.difficulty_beatmaps[0]);await frames(8)
  check(not bridge.hint.visible,"playing bottom hint hidden")
  check(bridge.gameplay_hud.visible and not bridge.hud_score.text.is_empty() and not bridge.hud_combo.text.is_empty(),"TV score and combo preserved")
  bridge.cut_feedback("HIT",100,true);await frames()

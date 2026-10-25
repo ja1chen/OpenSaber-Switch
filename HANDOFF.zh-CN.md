@@ -1,11 +1,16 @@
 # Open Saber Switch 本地源码交接
 
-基线：0.3.8-controls，2026-10-24。面向接手的本地开发者或 coding agent。
+历史接手基线：0.3.8-controls，2026-10-24。当前候选及设备状态见下节。
 
 这是一份源码与工程交接，不是新的运行包。稳定主线、启动诊断 WIP 和 NSP Builder4 已分开。原生引擎可以复用已有 0.3.8 NRO，脚本/资源修改不必重新编译引擎。完整原生重建入口也已保留。
 
 ## 先看当前真实状态
 
+- 2026-10-25 后续候选 `0.3.11-menu2`：当前 canonical 已更新，源码、测试和接入记录已纳入本轮版本提交。已通过 FTP 更新 `/switch/OpenSaber/OpenSaber.nro` 并回读 SHA 校验；SD 卡保留 `OpenSaber-before-menu2-20261025-132802.nro.bak`，本地备份在 ignored `build/menu2-device-update/`。复用同一 `engine-start1` 程序 SHA，修正首页两块面板的上下对齐和实际边框线宽；真实材质/粒子预热在选歌菜单按完成绘制逐批执行，Play 未就绪时留在当前菜单显示状态，B 取消只撤销待播放歌曲。此引擎的 GLES 编译/链接仍为同步，分批不是后台编译，单批仍可能卡顿。
+- 背景问题：本次真机日志未出现 shader/脚本错误。只读取回的五份实际谱面中，两份主要使用当前解析器不支持的 event-box 灯光；旧逻辑只要 basic 事件非空就关闭全部舞台，无法识别的事件随后又被忽略。新 `stage_lighting.gd` 只关闭有可播放灯光事件的通道，其余保留原无灯光谱面的背景；用户关闭 events 时仍尊重设置。有旧式灯光的通道仍执行原明灭事件，没有实现新版灯光编排。这是可在源代码和本地回放复现的兼容问题，不足以排除其他 Switch GPU 现象，也不能说是新引擎导致。
+- `menu2` 校验：106 个 PCK 脚本与生成源码一致、原始完整 CJK 字体校验通过，严格模块审计无阻断项；12 组桌面回归通过，另有菜单等待/布局/五份实际谱面 OpenGL 回放和截图。粒子生命周期首次运行有一项到期时序失败，未改代码的独立复跑九项通过，保留记录。结果见 `evidence/MENU2-VALIDATION.json`；用户原始日志和谱面只在 ignored `build/start2-device-evidence/`，不进入源码交付或游戏包。Switch 新版运行验收仍未完成。
+- 2026-10-25 上一版 `0.3.10-start1`：修复前检查点为 `5f0e621`，后续修复及接入记录随本轮源码提交保存。云端已编译返回 `engine-start1`，本地复核分卷/源码/工具链记录、ELF 与 NRO 三个载入段及完整模块集合后，使用 portable `assemble` 与最新游戏 PCK 合成。已通过 FTP 更新 `/switch/OpenSaber/OpenSaber.nro`，上传后回读 SHA 一致；本机和 SD 卡均保留旧 motion5 备份。此次更新后的真机启动和性能尚未验证，不能把文件传输成功当作运行验收。接入证据见 `native/evidence/ENGINE-START1-INTEGRATION.json`。
+- 新引擎功能改动为 NX 跳过未参与绘制的默认 shader 构造期绑定，另含 `NATIVE_STARTUP_FIX_1` 标记及只读 `get_render_status()`。首次进歌的实际材质/粒子预热、加载阶段和真实帧耗时在游戏脚本层。PCK 的 105 个脚本与当前 canonical compose 完全一致，既有 11 组回归和桌面 OpenGL 专项通过；新引擎与实际 PCK 的严格模块审计无阻断项。云端构建交接入口见 `native/cloud-build/HANDOFF.zh-CN.md`；本机没有安装 Docker/交叉编译工具链。
 - 当前游戏：固定 Open Saber 原场景/玩法主体，Switch 输入适配、原舞台、在线 BeatSaver、默认关闭的本地上传、原创三曲六谱。不是原 VR 的完整等价移植。
 - 0.3.8：默认动态肩高；仅歌曲播放/歌曲暂停时 Y 循环“动态肩高 → 实验加速度高度 → 原肩轴”。L/R 分别立即归位，不要求静止；A 确认、B 取消。切模式清估计与扫掠历史。
 - 动态肩高：朝向驱动，最多 8cm。第三模式是真实 acceleration 数据的受限短窗竖直辅助，不是 6DoF；后台自然片段建立参考，不保证绝对静止；250ms 积分、最多300ms保持后回中。纯平移不触发切击，虚拟位移不奖励原 VR 挥臂距离分。
@@ -36,7 +41,8 @@ python3 tools/verify_source.py
 - game/clean_audio：与发布版相同的三首自制干净PCM；保留生成脚本与来源说明。
 - game/adapter/fonts：第二ZIP中的完整SC字体、OFL许可及来源；不是只覆盖现有标题的子集。
 - game/tests/controls038：当前实际PCK回归入口；其他 tests 为历史/专项测试，先读其预期基线。
-- native/overlay：已发布原生 0.3.4-audio1 的20文件完整覆盖层。
+- native/overlay：以已发布原生 0.3.4-audio1 为基础的20文件完整覆盖层；当前开发树已加入 `0.3.10-start1` 候选改动，不能再把重建产物当作原发布 ELF。`OVERLAY-SHA256.json` 校验当前 canonical，历史发布程序 SHA 保持原记录。
+- native/cloud-build：当前引擎候选的独立云端交接、构建和产物校验入口；云端返回纯程序 NRO/ELF，本地使用 portable `assemble` 与游戏 PCK 合成。
 - work-in-progress/startup-diagnostics：独立诊断候选，不属于发布版。
 - nsp-builder4：完整构建器源码与依赖源码、所需小元数据；不含大体积游戏NSO/PCK，提供从游戏ELF/PCK准备输入的方法。
 - evidence：本交接的全新生成、导出、脚本回放和封装验证，不是设备证明。
@@ -56,10 +62,13 @@ python3 tools/verify_source.py
 - 其原生程序段：41,508,864B，SHA256 f73ed63b78cab30003117f082759b08b61707e0a50b32d1ed6cbfea7cb9f5132。
 - 其PCK：27,059,360B，SHA256 ddcceaa123b0180f519a6ec5a5fd9b8946ba993040d8abb847bd70d2fa81ae59。
 - 发布原生ELF SHA256 a8751a364ada8161f65654da8354f45f4e6788759a3242dbe67baad6a762b694，BuildID 1ef769824f3bb52a6b9d4015608fdf6a0b8b042a。
+- 新原生候选 `engine-start1`：程序 NRO SHA256 `c6b5f7e811865e6a8028eab94ac4718eb612533dcaa37a66b338885b9a9ae6ba`，ELF SHA256 `dbc05e50db7571100c253b62f9b781bc770fe4777f5bce5b0e1d4861c673f185`，BuildID `5ce27e359e4dbef67004ac6cc407686cabd0e49a`。本地保存在 `build/engine-start1-return/engine-start1/`；这些身份属于新候选，不能沿用旧发布版的真机状态。
 
-Mac流程未在Mac实跑。云端已实际运行下面的便携Python入口、重新生成/导出资源与NRO，并验证原生程序段完全不变。Docker ARM模拟不是Switch模拟。
+原交接时 Mac 流程未实跑；当前本机已完成 portable compose/export/test/assemble/inspect。新原生程序由云端固定 Linux 工具链编译，本机仅接收校验和封装。桌面运行及 Docker ARM 模拟都不是 Switch 模拟。
 
 ## 路线一 修改游戏 不重编原生引擎
+
+当前 `engine-start1` 的后续脚本修改，应复用 `build/engine-start1-return/engine-start1/native-program.nro`，用 `assemble` 与新 PCK 合成。不要用下面绑定旧 0.3.8 NRO 的历史 `repack` 快速路径制作新启动修复版本，否则会重新带回旧引擎。新引擎接入命令见 `native/cloud-build/HANDOFF.zh-CN.md` 的本地接续部分。
 
 要求 Python3.12+、官方4.8-dev7编辑器和已经下载的准确0.3.8游戏NRO。这里的NRO是游戏，不是NSP生成器。
 
@@ -135,7 +144,7 @@ python3 tools/build.py assemble --program-nro build/native-program.nro \
 
 ## 慢启动 独立WIP
 
-2026-10-25 已通过用户开启的 FTP 取得真实启动记录：默认场景 shader 构造期绑定约 20.35 秒，发生在 boot splash 之前；首 iteration 另约 6.35 秒。完整固定源码确认该构造期 shader version 不参与实际绘制，已准备独立跳过候选补丁，尚未原生编译或装机。首次进歌另发现隐藏 Track 导致方块预热失效，当前 PCK 的 host 场景复现 35 项通过；不能把 host 结果当 Switch 提速证明。详细数值、日志会话区分、下一版范围和补丁绑定见专项 HANDOFF 的“2026-10-25 本地排查新增证据”。没有继续要求用户反复重装采样，也没有提交 git。
+2026-10-25 的原设备日志显示默认场景 shader 构造期绑定约 20.35 秒，发生在 boot splash 之前；首 iteration 另约 6.35 秒。固定源码审计及旧 PCK 复现确定了未用于绘制的构造期绑定和隐藏 Track 导致预热失效。原排查证据已纳入 `5f0e621`；后续修复现已云端编译、本地合包并更新设备，最新状态见本文开头。详细阶段数值和旧/新候选边界见专项 HANDOFF，实际省时尚待新版本真机运行确认。
 
 work-in-progress/startup-diagnostics/HANDOFF.zh-CN.md 是专项入口。第一阶段原生诊断已编译成功，ELF SHA256 6742603c96d51ba687aad73d346395873311da6d0869e34e0c6758add6e0aa45，BuildID 4b611610abccf0fe9c8f0ab00fe8897ffd454a58；没有Switch运行、没有提速结论，也没有替换发布版。
 

@@ -120,6 +120,7 @@ void NXMotion::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("stop_rumble", "side"), &NXMotion::stop_rumble, DEFVAL(String()));
 	ClassDB::bind_method(D_METHOD("is_rumbling", "npad_id", "side", "generation"), &NXMotion::is_rumbling);
  ClassDB::bind_method(D_METHOD("get_audio_status"), &NXMotion::get_audio_status);
+	ClassDB::bind_method(D_METHOD("get_render_status"), &NXMotion::get_render_status);
 	ClassDB::bind_method(D_METHOD("get_status"), &NXMotion::get_status);
 }
 
@@ -305,4 +306,15 @@ Dictionary NXMotion::get_audio_status() const {
  d["rejected_buffers"] = (int64_t)nx_diagnostics.rejected_buffers.load();
  d["renderer_voice_drops"] = (int64_t)nx_diagnostics.voice_drops.load();
  return d;
+}
+
+Dictionary NXMotion::get_render_status() const {
+	Dictionary d;
+	d["vertex_count"] = (int64_t)nx_diagnostics.vertex.count.load();
+	d["fragment_count"] = (int64_t)nx_diagnostics.fragment.count.load();
+	d["link_count"] = (int64_t)nx_diagnostics.link.count.load();
+	d["link_us"] = (int64_t)nx_ticks_us(nx_diagnostics.link.ticks.load());
+	d["specialization_count"] = (int64_t)nx_diagnostics.specialization.count.load();
+	d["specialization_us"] = (int64_t)nx_ticks_us(nx_diagnostics.specialization.ticks.load());
+	return d;
 }

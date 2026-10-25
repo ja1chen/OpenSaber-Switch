@@ -123,6 +123,7 @@ int main(int argc, char *argv[]) {
 		nx_boot_close();
 		return EXIT_SUCCESS; // Intentional normal loader return, NOT a probe pass.
 	}
+	nx_boot_mark("NATIVE_STARTUP_FIX_1");
 	nx_services_init();
 	nx_boot_mark("EXTRA_SERVICES_RETURNED");
 

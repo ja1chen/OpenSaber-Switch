@@ -109,7 +109,7 @@ func run() -> void:
 	var first_text := FileAccess.get_file_as_string(latest)
 	var rows := read_rows(latest)
 	check(rows[0].kind=="header" and rows[0].schema==4,"saved schema header")
-	check(rows[0].game_version=="0.3.9-motion5" and rows[0].source=="host_fixture","build and fixture source are explicit")
+	check(rows[0].game_version=="0.3.11-menu2" and rows[0].source=="host_fixture","build and fixture source are explicit")
 	var save_status: Dictionary = motion.diagnostic_save_status()
 	check(save_status.ok and save_status.verified and save_status.file_bytes==first_text.to_utf8_buffer().size(),"completed status requires exact file verification")
 	check(rows[0].pose_source=="gyro","header identifies requested relative gyro pose")
@@ -217,7 +217,7 @@ func run() -> void:
 	for controller in [game.left_controller,game.right_controller]:
 		controller.configure_switch_haptics(motion,"left" if controller==game.left_controller else "right")
 	var info=game.menu._all_songs[0]
-	game.start_map(info,info.difficulty_beatmaps[0])
+	await game.start_map(info,info.difficulty_beatmaps[0])
 	await frames(90 if not screenshot_dir.is_empty() else 8)
 	check(not bridge.motion_save_label.visible,"save status stays hidden during gameplay")
 	feed(motion,2,tilt,50)

@@ -40,7 +40,7 @@ func run() -> void:
 	for side in ["left","right"]:
 		var controller=game.left_controller if side=="left" else game.right_controller
 		controller.configure_switch_haptics(motion,side)
-	game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0]);await frames(3)
+	await game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0]);await frames(3)
 	game.set_process(false);game.set_physics_process(false);game.song_player.stop()
 	for cube in game.track.get_children():
 		if cube.has_method("clear_from_track"): cube.clear_from_track()

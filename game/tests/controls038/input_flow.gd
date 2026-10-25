@@ -32,7 +32,7 @@ func run() -> void:
  game.show_MapSourceDialogs(false)
  # A press held before entering the song cannot become a mode change.
  await button(JOY_BUTTON_X,true)
- game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0]);await frames(8)
+ await game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0]);await frames(8)
  check(bridge.control_mode=="dynamic","held menu Y does not switch at song start")
  await button(JOY_BUTTON_X,true);check(bridge.control_mode=="dynamic","duplicate held Y ignored")
  await button(JOY_BUTTON_X,false);await button(JOY_BUTTON_X,true)

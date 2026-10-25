@@ -28,6 +28,7 @@ public:
 	void process();
 	Dictionary get_status() const;
 	Dictionary get_audio_status() const;
+	Dictionary get_render_status() const;
 	bool request_rumble(int p_npad_id, const String &p_side, int64_t p_generation, double p_intensity, double p_duration);
 	void stop_rumble(const String &p_side = String());
 	bool is_rumbling(int p_npad_id, const String &p_side, int64_t p_generation);

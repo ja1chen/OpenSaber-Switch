@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Restore the pinned public engine + the released 034a overlay; does not build."""
+"""Restore pinned public engine + verified canonical native overlay; does not build."""
 from pathlib import Path
 import hashlib,json,tarfile,urllib.request,shutil
 ROOT=Path(__file__).resolve().parent
@@ -19,4 +19,4 @@ entries=list(staging.iterdir())
 if len(entries)!=1 or not entries[0].is_dir():raise SystemExit('Unexpected archive root')
 entries[0].rename(out);staging.rmdir()
 shutil.copytree(ROOT/'overlay',out,dirs_exist_ok=True)
-print('Restored pinned engine and verified released overlay. No build executed.')
+print('Restored pinned engine and verified canonical overlay. No build executed.')

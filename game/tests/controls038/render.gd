@@ -20,7 +20,7 @@ func run() -> void:
  cat.song_data.clear();cat.song_data.append(song);cat.item_list.clear();cat.item_list.add_item(TITLE);cat._on_ItemList_item_selected(0)
  game.show_MapSourceDialogs(true);bridge.source_canvas._hide();bridge.catalog_canvas._show();await shot("02-online-title")
  game.show_MapSourceDialogs(false)
- game.start_map(info,info.difficulty_beatmaps[0]);await frames(50);await shot("03-playing-no-hint")
+ await game.start_map(info,info.difficulty_beatmaps[0]);await frames(50);await shot("03-playing-no-hint")
  game._transition_game_state(game.gamestate_paused);await frames(3);await shot("04-paused-title-hint")
  bridge._select_control_mode("accel");await frames(3);await shot("05-paused-accel-status")
  bridge._select_control_mode("shoulder");await frames(3);await shot("06-paused-original")

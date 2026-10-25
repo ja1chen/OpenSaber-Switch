@@ -89,7 +89,7 @@ func run() -> void:
 	root.add_child(game)
 	await frames(45)
 	bridge = game.get_node("SwitchAdapter")
-	game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0])
+	await game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0])
 	await frames(2)
 	game.set_process(false); game.set_physics_process(false); game.song_player.stop()
 	for child in game.track.get_children():

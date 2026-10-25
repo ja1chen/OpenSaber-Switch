@@ -2,7 +2,7 @@ extends SceneTree
 func _initialize() -> void:
  var checked: Array[String] = []
  var native: Dictionary = {}
- var paths := ["res://switch_adapter/original_bridge.gd","res://game/BeepSaber_Game.gd","res://switch_adapter/song_title_fonts.gd","res://switch_adapter/game_motion_input.gd","res://switch_adapter/motion_diagnostics.gd","res://switch_adapter/gyro_pose_tracker.gd","res://switch_adapter/accel_height_assist.gd","res://game/BeepCube/BeepCube_SliceParticles.gd","res://game/BeepCube/BeepCube.gd"]
+ var paths := ["res://switch_adapter/original_bridge.gd","res://game/BeepSaber_Game.gd","res://switch_adapter/song_title_fonts.gd","res://switch_adapter/game_motion_input.gd","res://switch_adapter/motion_diagnostics.gd","res://switch_adapter/gyro_pose_tracker.gd","res://switch_adapter/accel_height_assist.gd","res://game/BeepCube/BeepCube_SliceParticles.gd","res://game/BeepCube/BeepCube.gd","res://switch_adapter/render_preparation.gd","res://switch_adapter/stage_lighting.gd"]
  var regex := RegEx.new();regex.compile("[A-Za-z_][A-Za-z_0-9]*")
  for path in paths:
   var script=load(path)

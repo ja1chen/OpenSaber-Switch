@@ -25,13 +25,15 @@ def verify_test_result(name, text):
     markers["motion_diagnostics"]="MOTION_DIAGNOSTICS_RESULT"
     markers["gyro_pose"]="GYRO_POSE_RESULT"
     markers["motion_pipeline"]="MOTION_PIPELINE_RESULT"
+    markers["render_preparation"]="RENDER_PREPARATION_RESULT"
+    markers["stage_lighting"]="STAGE_LIGHTING_RESULT"
     marker=markers[name]
     lines=[line[len(marker):].strip() for line in text.splitlines() if line.startswith(marker)]
     v.require(len(lines)==1,"Missing or duplicate test result: "+name)
     result=json.loads(lines[0])
     v.require(not result.get("failures"),"Test assertion failures: "+name)
     if name=="dependency_delta":
-        v.require(len(result.get("scripts_loaded",[]))==9,"Incomplete dependency delta check")
+        v.require(len(result.get("scripts_loaded",[]))==11,"Incomplete dependency delta check")
     else:
         v.require(result.get("checks",0)>0,"No checks executed: "+name)
     return result
@@ -141,7 +143,7 @@ def main():
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
         out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)
-        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[])]
+        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("render_preparation",[]),("stage_lighting",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:

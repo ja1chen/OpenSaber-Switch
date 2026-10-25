@@ -1,0 +1,19 @@
+{
+  "official_image": "devkitpro/devkita64:20260219",
+  "oci_manifest_sha256": "82575ea78651b530b2e232bb3799cfd1fe331514e053d5f724bb4b28191fb79d",
+  "expected_package_versions": {
+    "devkitA64": "r29.2-1",
+    "libnx": "4.12.0-1",
+    "switch-tools": "1.13.1-1",
+    "switch-mesa": "20.1.0-5",
+    "switch-libdrm_nouveau": "1.0.1-2"
+  },
+  "critical_library_sha256": {
+    "libEGL.a": "4222bb9b61791d948864322c1da9f4f21c084a3726a8002b8abcc682b3ecd820",
+    "libGLESv2.a": "738e6ccb05f3424fffc36a009a5814f9f5a5a75ee9d33e9a4ed8b9d22c264368",
+    "libglapi.a": "b353b7ed59f4097ee23e3d18a7fd92b073fa3620719be6899400bc48c0d84777",
+    "libdrm_nouveau.a": "2ee6a72d62c9ef28510572c897afd55f71f505309b58adeb2a94fd67176195e6",
+    "libfreetype.a": "06a4cafd36181d596cc6dd8e230e6295e4f0f786c021c8e76527e3cd15ca5b67",
+    "libharfbuzz.a": "ce519cb5839b8e04d64d0d3c921b0860a18c88d53e4b4af3eec660d67d778984"
+  }
+}

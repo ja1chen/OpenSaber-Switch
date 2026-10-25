@@ -82,7 +82,7 @@ func run() -> void:
 	bridge.motion=motion
 	bridge.add_child(motion)
 	old.queue_free()
-	game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0])
+	await game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0])
 	await frames(1)
 	game.set_physics_process(false)
 	game.set_process(false)

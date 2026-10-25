@@ -42,11 +42,23 @@ func run() -> void:
 	await frames(210 if not screenshot_dir.is_empty() else 50)
 	bridge = game.get_node("SwitchAdapter"); score = root.get_node("Scoreboard")
 	check(not bridge.gameplay_hud.visible,"menu hides gameplay statistics")
+	var song_panel: Control = game.main_menu.ui_control
+	var score_panel: Control = game.highscore_canvas.ui_control
+	var song_rect := song_panel.get_global_rect()
+	var home_score_rect := score_panel.get_global_rect()
+	check(absf(song_rect.position.y-home_score_rect.position.y)<0.5 and absf(song_rect.end.y-home_score_rect.end.y)<0.5,"home score and song borders align top and bottom")
+	var song_style: StyleBoxFlat = song_panel.get_theme_stylebox("panel")
+	var score_style: StyleBoxFlat = score_panel.get_theme_stylebox("panel")
+	check(absf(song_style.border_width_left*song_panel.scale.x-score_style.border_width_left*score_panel.scale.x)<0.1,"home borders have equal displayed stroke")
+	check(song_style.bg_color==score_style.bg_color and song_style.border_color==score_style.border_color,"home panel colors match")
 	var info = game.menu._all_songs[0]
 	var highscores = root.get_node("Highscores")
 	highscores.clear_table()
 	highscores.add_highscore(info,info.difficulty_beatmaps[0].difficulty_rank,"Existing Player",1)
-	game.start_map(info,info.difficulty_beatmaps[0]); await frames(8)
+	game._on_BeepSaberMainMenu_difficulty_changed(info,info.difficulty_beatmaps[0].difficulty_rank)
+	await frames()
+	await capture("home")
+	await game.start_map(info,info.difficulty_beatmaps[0]); await frames(8)
 	score.points = 12345; score.combo = 23; score.multiplier = 3
 	score.right_notes = 9; score.wrong_notes = 1
 	score.score_changed.emit(); await frames()

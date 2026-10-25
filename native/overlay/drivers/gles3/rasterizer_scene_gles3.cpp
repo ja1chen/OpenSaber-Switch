@@ -4759,11 +4759,12 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 		material_storage->shaders.scene_shader.initialize(global_defines);
 		scene_globals.shader_default_version = material_storage->shaders.scene_shader.version_create();
 #ifdef NX_ENABLED
-		nx_boot_mark("gles.scene.default_shader.bind.begin");
-#endif
+		// This constructor-only version is never used by the scene draw path.
+		// Real materials bind their own shader version and specialization later.
+		// Keep the RID lifetime, but avoid compiling this unused program on NX.
+		nx_boot_mark("gles.scene.default_shader.bind.skipped_unused");
+#else
 		material_storage->shaders.scene_shader.version_bind_shader(scene_globals.shader_default_version, SceneShaderGLES3::MODE_COLOR);
-#ifdef NX_ENABLED
-		nx_boot_mark("gles.scene.default_shader.bind.returned");
 #endif
 	}
 

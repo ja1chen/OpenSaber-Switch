@@ -43,6 +43,7 @@ var diagnostic := false
 var frame_count := 0
 var frame_sum := 0.0
 var frame_max := 0.0
+var last_frame_usec := 0
 var diagnostic_time := 0.0
 var audio_log_elapsed := 5.0
 var frame_text := ""
@@ -204,7 +205,9 @@ func _finish_setup() -> void:
 	_flat_panel(game.name_selector_canvas,Rect2(400,344,480,52))
 	_flat_panel(game.highscore_keyboard.get_node("OQ_UI2DCanvas_TextInput"),Rect2(320,400,640,45))
 	_flat_panel(game.highscore_keyboard.get_node("OQ_UI2DCanvas_Keyboard"),Rect2(170,450,940,180))
-	_flat_panel(game.highscore_canvas,Rect2(18,132,260,420))
+	var song_bounds := game.main_menu.ui_control.get_global_rect()
+	_flat_panel(game.highscore_canvas,Rect2(18,song_bounds.position.y,260,song_bounds.size.y))
+	_configure_home_panel_style()
 	game.highscore_keyboard._keyboard.switch_text_target = game.highscore_keyboard._text_edit
 	source_canvas = game.get_node("MapSourceDialogs/MapDownload_Canvas")
 	catalog_canvas = game.get_node("MapSourceDialogs/BeatSaver_Canvas")
@@ -275,6 +278,16 @@ func _configure_pause_buttons() -> void:
 		button.focus_entered.connect(_set_pause_button_selected.bind(button,true))
 		button.focus_exited.connect(_set_pause_button_selected.bind(button,false))
 		_set_pause_button_selected(button,false)
+
+func _configure_home_panel_style() -> void:
+	# The original VR panels have different TV scales. Keep their visible
+	# outline widths equal, and align the score panel to the actual song panel.
+	for panel: Control in [game.main_menu.ui_control,game.highscore_canvas.ui_control]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color.BLACK
+		style.border_color = Color.WHITE
+		style.set_border_width_all(roundi(4.0 / panel.scale.x))
+		panel.add_theme_stylebox_override("panel",style)
 
 func _set_pause_button_selected(button: Button, selected: bool) -> void:
 	var style := StyleBoxFlat.new()
@@ -368,6 +381,9 @@ func _update_body(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not initialized: return
+	var now_usec := Time.get_ticks_usec()
+	var wall_dt := float(now_usec - last_frame_usec) / 1000000.0 if last_frame_usec > 0 else dt
+	last_frame_usec = now_usec
 	_update_tv_presentation()
 	_update_hint_visibility()
 	control_status.visible = Time.get_ticks_msec() < control_status_until_msec and game.gamestate in [game.gamestate_playing, game.gamestate_paused]
@@ -386,10 +402,10 @@ func _process(dt: float) -> void:
 		keyboard_purpose.size.x = 940.0
 		keyboard_purpose.text = "Search BeatSaver songs. Enter searches; B cancels." if online_keyboard.visible else "Search local songs. Enter confirms; B cancels."
 	frame_count += 1
-	frame_sum += dt
-	frame_max = maxf(frame_max,dt)
-	diagnostic_time += dt
-	audio_log_elapsed += dt
+	frame_sum += wall_dt
+	frame_max = maxf(frame_max,wall_dt)
+	diagnostic_time += wall_dt
+	audio_log_elapsed += wall_dt
 	if diagnostic_time >= 1.0:
 		frame_text = "Frame mean %.1f ms / max %.1f ms" % [frame_sum*1000.0/maxi(frame_count,1),frame_max*1000.0]
 		if Engine.has_singleton("NXMotion"):
@@ -470,7 +486,9 @@ func _state_changed() -> void:
 	ready_frames = {"left":0,"right":0}
 	game.endscore.position.y = 1.65
 	game.endscore.scale = Vector3.ONE * 2.3
-	if game.gamestate == game.gamestate_mapselection: game.menu.songs_menu.grab_focus()
+	if game.gamestate == game.gamestate_mapselection:
+		game.menu.songs_menu.grab_focus()
+		game._render_preparation.prepare_in_menu(game)
 	elif game.gamestate == game.gamestate_paused:
 		# Synchronize flattened visibility before assigning controller focus.
 		game.pause_menu.ui_control.visible = game.pause_menu.is_visible_in_tree()
@@ -495,6 +513,10 @@ func _focus_first(control: Control) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not initialized: return
+	if game._map_start_in_progress:
+		if event.is_action_pressed("ui_cancel"): game._render_preparation.cancel()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action("switch_pose_source"):
 		var allowed := game.gamestate == game.gamestate_paused and _can_toggle_control_mode() and motion.has_method("set_gyro_pose_enabled")
 		if event.is_released():
