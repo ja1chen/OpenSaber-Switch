@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Portable game-source build/repack entry points; Python 3.10+, no dependencies.
+"""Portable game-source build/repack entry points; Python 3.10+.
+NSP input recovery additionally uses an existing liblz4 shared library.
 No download, device access, keys, installation or security configuration changes.
 """
 from pathlib import Path
@@ -7,6 +8,9 @@ import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "game"
+APP_TITLE = "OpenSaber"
+# JPEG copy of the upstream 256px Open Saber logo, shared by NRO and NSP.
+APP_ICON = GAME / "packaging/icon.jpg"
 sys.path.insert(0, str(GAME / "packaging"))
 import verify_nro as v
 from patch_arm_pack035 import unpack, pack
@@ -72,8 +76,16 @@ def main():
     p=sub.add_parser("assemble");p.add_argument("--program-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",default="0.3.8-native")
     p=sub.add_parser("test");p.add_argument("--pck",type=Path,required=True);p.add_argument("--godot");p.add_argument("--dry-run",action="store_true")
     p=sub.add_parser("inspect");p.add_argument("nro",type=Path)
+    p=sub.add_parser("nsp-prepare");p.add_argument("--nro",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",required=True);p.add_argument("--lz4-library")
+    p=sub.add_parser("nsp-builder");p.add_argument("--project",type=Path,required=True);p.add_argument("--devkitpro",type=Path,required=True);p.add_argument("--output",type=Path,required=True)
     args=ap.parse_args()
-    if args.cmd=="compose":
+    if args.cmd=="nsp-prepare":
+        from prepare_nsp import prepare
+        print(json.dumps(prepare(args.nro,args.output,args.version,args.lz4_library),indent=2))
+    elif args.cmd=="nsp-builder":
+        from prepare_nsp import build_builder
+        print(json.dumps(build_builder(args.project,args.devkitpro,args.output),indent=2))
+    elif args.cmd=="compose":
         v.require(not args.output.exists(), "Compose output must be a NEW directory")
         font=GAME/"adapter/fonts/NotoSansCJKsc-Regular.otf"
         v.require(font.is_file(), "Extract the CJK font asset ZIP beside the source ZIP first")
@@ -107,24 +119,25 @@ def main():
         pck=v.read_bounded(args.pck);files=unpack(pck)
         v.require(FONT in files and len(files[FONT])==16437296,"PCK lacks raw complete CJK font; use export command")
         if args.cmd=="repack":
-            base=parse_base(args.base_nro);program=base["program"];icon=base["assets"]["icon"];nacp=base["assets"]["nacp"]
+            base=parse_base(args.base_nro);program=base["program"];nacp=base["assets"]["nacp"]
         else:
             program=v.read_bounded(args.program_nro)
             v.require(len(program)>=0x80 and program[0x10:0x14]==b"NRO0","Not a plain elf2nro program")
             import struct
             v.require(struct.unpack_from("<I",program,0x18)[0]==len(program),"Program NRO has an asset trailer or invalid size")
-            icon=(GAME/"packaging/icon.jpg").read_bytes();nacp=(GAME/"packaging/control.nacp").read_bytes()
-        nacp=v.edit_nacp(nacp,"Open Saber Switch",None,args.version)
+            nacp=(GAME/"packaging/control.nacp").read_bytes()
+        icon=APP_ICON.read_bytes()
+        nacp=v.edit_nacp(nacp,APP_TITLE,None,args.version)
         result=v.assemble(program,icon,nacp,v.build_romfs(pck))
         parsed=v.parse_nro(result,require_pinned_program=False)
         v.require(parsed["program"]==program and parsed["pck"]==pck and parsed["assets"]["nacp"]==nacp and parsed["assets"]["icon"]==icon,"Assembly roundtrip differs")
         args.output.parent.mkdir(parents=True,exist_ok=True);v.write_new(args.output,result)
-        report={"nro_sha256":v.sha256(result),"pck_sha256":v.sha256(pck),"program_sha256":v.sha256(program),"native_reused":args.cmd=="repack","hardware_verified":False,"version":args.version}
+        report={"nro_sha256":v.sha256(result),"pck_sha256":v.sha256(pck),"program_sha256":v.sha256(program),"native_reused":args.cmd=="repack","hardware_verified":False,"version":args.version,"title":APP_TITLE,"icon_sha256":v.sha256(icon)}
         v.write_new(args.output.with_suffix(".build.json"),(json.dumps(report,indent=2)+"\n").encode());print(json.dumps(report,indent=2))
     elif args.cmd=="inspect":
         raw=v.read_bounded(args.nro);p=v.parse_nro(raw,require_pinned_program=False)
         v.verify_pck(p["pck"])
-        print(json.dumps({"nro_sha256":v.sha256(raw),"program_sha256":v.sha256(p["program"]),"pck_sha256":v.sha256(p["pck"]),"metadata":v.metadata(p["assets"]["nacp"]),"hardware_verified":False},indent=2))
+        print(json.dumps({"nro_sha256":v.sha256(raw),"program_sha256":v.sha256(p["program"]),"pck_sha256":v.sha256(p["pck"]),"metadata":v.metadata(p["assets"]["nacp"]),"icon_sha256":v.sha256(p["assets"]["icon"]),"hardware_verified":False},indent=2))
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
         out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)

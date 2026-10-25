@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <errno.h>
 #include "payload_manifest.h"
+#include "release_config.h"
 static hbp_settings_t settings;
 static cnmt_ctx_t metadata;
 static char pathbuf[1024];
@@ -61,7 +62,7 @@ int saber_pack(const char *inputs,const char *work,unsigned char header[32],int 
     pack_wipe(settings.keyset.header_key,32);
     filepath_t output;filepath_init(&output);join(pathbuf,work,"out/result.partial");filepath_set(&output,pathbuf);uint64_t size=0;if(pfs0_build(&settings.nca_dir,&output,&size))pack_abort(58);
     validate_outer(pathbuf);
-    char final[1024];join(final,work,public_test?"out/NONINSTALLABLE-PUBLIC-TEST.nsp":"out/Open-Saber-Switch-0.3.5-nsp4.nsp");
+    char final[1024];join(final,work,public_test?"out/NONINSTALLABLE-PUBLIC-TEST.nsp":"out/" SABER_NSP_FILENAME);
     struct stat st;if(lstat(final,&st)==0||errno!=ENOENT)pack_abort(56);
     if(commit && commit(1))pack_abort(60);
     errno=0;if(rename(pathbuf,final)){int e=errno;pack_path_error("publish-rename",pathbuf,NULL,e);pack_abort(57);}

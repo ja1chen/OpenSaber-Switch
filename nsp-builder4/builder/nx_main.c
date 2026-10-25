@@ -4,6 +4,7 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include "pack.h"
+#include "release_config.h"
 static PadState pad;
 static uint64_t last_tick;
 static int commit_sd(int phase) {(void)phase;return R_FAILED(fsdevCommitDevice("sdmc"));}
@@ -29,7 +30,7 @@ static Result header_in_ram(unsigned char header[32]) {
 }
 int main(int argc,char **argv) {
     (void)argc;(void)argv;consoleInit(NULL);padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);
-    puts("Open Saber 0.3.5-builder4 - OFFLINE NATIVE NSP BUILDER\n\nThis is a builder, not the game or an installer.\nEngine + game assets will be INSIDE the NSP.\nNo prod.keys file, accounts, network or install calls.\n\nRequires CFW-compatible installation separately.\nBuilder4 generation / HOME launch are not yet verified.\nKeep at least 512 MiB free on SD. Do not power off.\nB cancels; partial staging is not an installable result.\n");
+    puts("Open Saber " SABER_BUILDER_VERSION " - OFFLINE NATIVE NSP BUILDER\n\nThis is a builder, not the game or an installer.\nEngine + game assets will be INSIDE the NSP.\nNo prod.keys file, accounts, network or install calls.\n\nRequires CFW-compatible installation separately.\nHOME launch with this payload remains unverified.\nKeep at least 512 MiB free on SD. Do not power off.\nB cancels; partial staging is not an installable result.\n");
     Result rc=0;bool mounted=false;bool ready=true;
     if(appletGetAppletType()!=AppletType_Application){puts("Run from full application-mode hbmenu, not Album.\nNo files were created. B exits.");ready=false;}
     if(ready){rc=romfsInit();mounted=R_SUCCEEDED(rc);if(!mounted){printf("Embedded payload mount failed: %08x\n",rc);ready=false;}}
@@ -54,7 +55,7 @@ int main(int argc,char **argv) {
             int result=saber_pack("romfs:/payload",work,header,0,tick,commit_sd);pack_wipe(header,32);
             csrngExit();
             if(result)printf("\nBuild stopped (%d). Do NOT use ANY output from this run,\neven if a .nsp name remains after a storage failure.\nStaging: %s\nB exits.\n",result,work);
-            else printf("\nNSP written and outer hashes verified:\n%s/out/Open-Saber-Switch-0.3.5-nsp4.nsp\n\nNo installation performed. Native launch remains untested.\nB exits.\n",work);
+            else printf("\nNSP written and outer hashes verified:\n%s/out/" SABER_NSP_FILENAME "\n\nNo installation performed. Native launch remains untested.\nB exits.\n",work);
         }
         consoleUpdate(NULL);
     }

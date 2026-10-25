@@ -39,7 +39,8 @@ def main():
   if r.returncode:raise RuntimeError(f'Compile failed: {src}; see {obj.name}.log')
  with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:list(pool.map(compile,jobs))
  executable=out/('saber-nsp-builder.elf' if nx else 'public-test')
- cmd=[cc,*[str(j[1]) for j in jobs],'-Wl,--gc-sections','-o',str(executable)]
+ gc_flag='-Wl,-dead_strip' if not nx and sys.platform=='darwin' else '-Wl,--gc-sections'
+ cmd=[cc,*[str(j[1]) for j in jobs],gc_flag,'-o',str(executable)]
  if nx:cmd+=['-fPIC','-march=armv8-a','-mtune=cortex-a57','-mtp=soft','-specs='+str(DK/'libnx/switch.specs'),'-L'+str(DK/'libnx/lib'),'-lnx','-lm','-Wl,-Map,'+str(out/'builder.map')]
  r=subprocess.run(cmd,env=env,capture_output=True,text=True);(out/'link.log').write_text(r.stdout+r.stderr)
  if r.returncode:raise RuntimeError('Link failed; see '+str(out/'link.log'))

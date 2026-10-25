@@ -13,6 +13,7 @@
 - 粒子生命周期已修：被池化方块禁用后效果仍独立消退；reset 不再 restart；退出/重玩清理。云端复现负对照与修补回归通过，未获得最新真机效果确认。
 - 音频：原生 0.3.4-audio1 队列补丁已包含；没有改变采样率、延迟或PCM。本地/在线歌曲不连续的真机问题不能标为已解决。
 - NSP：Builder4 可在用户设备生成并安装，但 HOME 拒启动，实际日志为 2009-0011 InvalidAcidSignature，发生于创建进程之前。结构检查、外层哈希、安装成功不等于平台 ACID 认证。不要再盲发 Builder5 或重复重装。
+- HOME 后续选择（2026-10-25）：用户已接受设备端转发器，游戏保留在 `/switch/OpenSaber/OpenSaber.nro`，不再要求完整游戏内置 NSP。已准备 `build/OpenSaber-HOME-setup-20261025.zip`，含新版 OpenSaber、Sphaira 1.0.8 和仅启用 ldr/noacidsigchk 的兼容组件，共 5 个 SD 文件。用户开放 FTP 后，两个 NRO 已上传校验；兼容写入最初被自动审批拒绝，用户随后明确回复“允许这项系统兼容修改”。三项兼容文件现已上传并读回 SHA 校验，启动标记最后写入；其他 15 项关闭，原有 hbmenu.nro 未变，package3 未改。用户随后确认“已经创建，并且启动了”，按当前 HOME 转发器操作上下文记录为用户报告的真机 HOME 启动成功。未另行读取重启后的 sys-patch 日志或核对菜单替换状态；成功范围不扩展到整曲、音频或性能。兼容项影响整个系统加载器。
 - TV 全手柄 UI 尚未完整实现，部分在线、结算和弹窗操作仍依赖触屏。BeatSage/YouTube 和替代角度评分按用户选择暂缓。
 
 ## 包内容与解压
@@ -81,6 +82,8 @@ GODOT必须指向实际可执行文件；若App名称不同请调整路径。不
 
 本入口仅调用 verify_nro.py、patch_arm_pack035.py 的低层解析函数。它们原来的CLI属于旧版本一次性工具，不能直接用于0.3.8。新入口独立绑定当前NRO/原生SHA、校验PCK和RomFS，输出拒绝覆盖，报告标注 hardware_verified=false。
 
+2026-10-25 起，portable 入口的 NRO 与 NSP 游戏显示名统一为 `OpenSaber`，共用 `game/packaging/icon.jpg`。图标来自固定上游 `game/data/beepsaber_logo.png` 的原有 256×256 OPEN / SABER 标识，仅转为 JPEG；重封装不再继承旧 NRO 的通用方块图标。历史 Builder4 输入与审计记录保留原样，新 NSP 输入通过 `nsp-prepare` 生成。此项只改外层显示元数据，不改游戏 PCK 或原生程序，也不表示 HOME 启动已经通过。
+
 增量：修改 game/adapter 或 game/tools/compose.py 后，生成新目录和新输出名。例如：
 
 ```sh
@@ -132,6 +135,8 @@ python3 tools/build.py assemble --program-nro build/native-program.nro \
 
 ## 慢启动 独立WIP
 
+2026-10-25 已通过用户开启的 FTP 取得真实启动记录：默认场景 shader 构造期绑定约 20.35 秒，发生在 boot splash 之前；首 iteration 另约 6.35 秒。完整固定源码确认该构造期 shader version 不参与实际绘制，已准备独立跳过候选补丁，尚未原生编译或装机。首次进歌另发现隐藏 Track 导致方块预热失效，当前 PCK 的 host 场景复现 35 项通过；不能把 host 结果当 Switch 提速证明。详细数值、日志会话区分、下一版范围和补丁绑定见专项 HANDOFF 的“2026-10-25 本地排查新增证据”。没有继续要求用户反复重装采样，也没有提交 git。
+
 work-in-progress/startup-diagnostics/HANDOFF.zh-CN.md 是专项入口。第一阶段原生诊断已编译成功，ELF SHA256 6742603c96d51ba687aad73d346395873311da6d0869e34e0c6758add6e0aa45，BuildID 4b611610abccf0fe9c8f0ab00fe8897ffd454a58；没有Switch运行、没有提速结论，也没有替换发布版。
 
 它增加PCK setup/主场景load/instantiate、shader状态查询与checkpoint自身I/O计时，脚本侧增加字体/菜单/首draw时序。第二阶段IO/EGL提案未应用、未编译。必须先测同会话真实阶段耗时，不把埋点当修复，不盲开所有shader variants同步预编译。
@@ -140,7 +145,7 @@ work-in-progress/startup-diagnostics/HANDOFF.zh-CN.md 是专项入口。第一�
 
 ## NSP Builder4 独立工程
 
-不要把它当可用NSP交付。其已修复文件备份冲突、HandleTable保留位、RomFS显式零填充和禁止越EOF写洞；真实HOME仍在平台ACID验证处失败。单纯改title ID/SDK/权限、换forwarder、自己生成RSA或取得AES header key均不能制造平台签名。用户环境的AMS版本/启动方式仍未知，不要自行改CFW安全策略。
+不要把它当可用NSP交付。其已修复文件备份冲突、HandleTable保留位、RomFS显式零填充和禁止越EOF写洞；此前真实HOME在平台ACID验证处失败。单纯改title ID/SDK/权限、换forwarder、自己生成RSA或取得AES header key均不能制造平台签名。用户已明确 `20.2.0 AMS 1.9.2 | S`、经 Payloads 启动 fusee；其他能启动的是普通游戏包，失败的 Open Saber NSP 已删除。用户最初要求保持系统原样。2026-10-25 经 HTTP 只读核对，package3 与官方 AMS 1.9.2 发布文件逐字节一致，当时 sys-patch 配置目录为空、标准组件目录不存在。用户随后已单独明确授权仅启用 ACID 兼容项的三文件修改，现已通过 FTP 写入并校验，用户随后报告 HOME 入口已创建且成功启动。这项授权不涵盖其他补丁、固件替换或设备密钥。封装侧复查与当前状态见 [nsp-builder4/AMS192-FUSEE.zh-CN.md](nsp-builder4/AMS192-FUSEE.zh-CN.md)，不要重复询问已授权的这三项操作，也不要扩大修改范围。
 
 nsp-builder4/README-HANDOFF.md 给出完整源码构建入口、五个输入的准备方法及可执行/历史测试区分。没有包含真实设备密钥、真实NSP或个人日志。公开测试数据只能验证结构，产生的公开向量NSP不可安装。
 
