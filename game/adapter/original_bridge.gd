@@ -101,6 +101,7 @@ func _ready() -> void:
 	add_to_group("switch_feedback")
 	motion = Motion.new()
 	add_child(motion)
+	layer.hide()
 	add_child(layer)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	flash.size = Vector2(1280,720)
@@ -381,6 +382,7 @@ func _update_body(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not initialized: return
+	layer.visible = game._startup_intro.finished
 	var now_usec := Time.get_ticks_usec()
 	var wall_dt := float(now_usec - last_frame_usec) / 1000000.0 if last_frame_usec > 0 else dt
 	last_frame_usec = now_usec
@@ -513,6 +515,9 @@ func _focus_first(control: Control) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not initialized: return
+	if not game._startup_intro.finished:
+		get_viewport().set_input_as_handled()
+		return
 	if game._map_start_in_progress:
 		if event.is_action_pressed("ui_cancel"): game._render_preparation.cancel()
 		get_viewport().set_input_as_handled()

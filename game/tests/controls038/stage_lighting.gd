@@ -38,7 +38,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
-	await frames(210)
+	while not game._startup_intro.finished: await frames(1)
 	var info=game.menu._all_songs[0]
 	await game.start_map(info,info.difficulty_beatmaps[0])
 	game.song_player.stop()

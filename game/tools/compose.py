@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.12-menu3'
+GAME_VERSION='0.3.14-intro2'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -53,16 +53,16 @@ def config(s):
  return s+'\n[physics]\n3d/physics_engine="GodotPhysics3D"\n'
 edit('project.godot',config)
 edit('game/data/background/endpath.obj',lambda s:s.replace('endpath.mtl.mtl','endpath.mtl'))
-# Remove only excluded network integrations from the original main scene.
+# Remove excluded network integrations and replace the old 3D splash with the startup overlay.
 def main_scene(s):
  blocks=re.split(r'\n(?=\[)',s);keep=[]
  for b in blocks:
   h=b.splitlines()[0]
-  if h.startswith('[ext_resource') and any(x in h for x in EXCLUDE):continue
+  if h.startswith('[ext_resource') and (any(x in h for x in EXCLUDE) or 'res://game/GodotSplash.tscn' in h):continue
   if h.startswith('[node'):
    name=re.search(r'name="([^"]+)"',h).group(1); m=re.search(r'parent="([^"]+)"',h);parent=m.group(1) if m else ''
    path=(parent+'/' if parent!='.' else '')+name
-   if name == 'SongUploader' or name in ['BeatSage_Canvas','YouTube_Canvas'] or parent.startswith(('MapSourceDialogs/BeatSage_Canvas','MapSourceDialogs/YouTube_Canvas')):continue
+   if name in ['SongUploader','GodotSplash'] or name in ['BeatSage_Canvas','YouTube_Canvas'] or parent.startswith(('MapSourceDialogs/BeatSage_Canvas','MapSourceDialogs/YouTube_Canvas')):continue
   if h.startswith('[connection') and any(x in h for x in ['SongUploader','BeatSage','YouTube']):continue
   b=b.replace(', "song_uploader_ref"','').replace(', "beat_sage_panel"','');b=re.sub(r'^beat_sage_panel = .*\n?','',b,flags=re.M);b=re.sub(r'^song_uploader_ref = .*\n?','',b,flags=re.M)
   keep.append(b)
@@ -78,8 +78,8 @@ def main(s):
  s=re.sub(r'^@onready var (cube_template).*\n','',s,flags=re.M)
  s=s.replace('\tif not vr.inVR:\n\t\txr_origin.add_child(preload("res://OQ_Toolkit/OQ_ARVROrigin/Feature_VRSimulator.tscn").instantiate())\n','')
  s=s.replace('.presize(100)', '.presize(16)',1).replace('.presize(100)', '.presize(8)',1)
- s=sub(s,'var _in_wall := false','var _in_wall := false\nvar _map_start_in_progress := false\nvar _render_preparation = preload("res://switch_adapter/render_preparation.gd").new()')
- s=sub(s,'func _ready() -> void:\n','func _ready() -> void:\n\tadd_child(_render_preparation)\n\t$pre_renderer.process_mode = Node.PROCESS_MODE_DISABLED\n')
+ s=sub(s,'var _in_wall := false','var _in_wall := false\nvar _startup_intro = preload("res://switch_adapter/startup_intro.gd").new()\nvar _map_start_in_progress := false\nvar _render_preparation = preload("res://switch_adapter/render_preparation.gd").new()')
+ s=sub(s,'func _ready() -> void:\n','func _ready() -> void:\n\t_startup_intro.name = "StartupIntro"\n\tadd_child(_startup_intro)\n\tadd_child(_render_preparation)\n\t$pre_renderer.process_mode = Node.PROCESS_MODE_DISABLED\n')
  s=sub(s,'func start_map(info: MapInfo, map_difficulty: DifficultyInfo) -> void:\n','''func start_map(info: MapInfo, map_difficulty: DifficultyInfo) -> void:
 	if _map_start_in_progress: return
 	_map_start_in_progress = true
@@ -175,7 +175,7 @@ def menu(s):
 func _preview_menu_visible() -> bool:
 	if not beepsaber_game.is_node_ready(): return false
 	var bridge := beepsaber_game.get_node("SwitchAdapter")
-	return bridge.initialized and is_visible_in_tree() and beepsaber_game.main_menu.is_visible_in_tree() and beepsaber_game.gamestate == beepsaber_game.gamestate_mapselection and not beepsaber_game._map_start_in_progress and not beepsaber_game.map_source_dialogs.visible and not bridge.lan_panel.visible and beepsaber_game.get_node_or_null("GodotSplash") == null
+	return beepsaber_game._startup_intro.finished and bridge.initialized and is_visible_in_tree() and beepsaber_game.main_menu.is_visible_in_tree() and beepsaber_game.gamestate == beepsaber_game.gamestate_mapselection and not beepsaber_game._map_start_in_progress and not beepsaber_game.map_source_dialogs.visible and not bridge.lan_panel.visible
 
 func _enable_preview_after_startup() -> void:
 	# Child menu ready/playlist selection precedes the parent's TV setup and
@@ -320,7 +320,7 @@ for name in ['first_light','ember_drift','neon_tide']:
   shutil.copy2(clean,dst/info['_songFilename'])
   with (dst/'ORIGIN.txt').open('a') as f:f.write('\nSwitch 0.3 clean mix: stochastic hi-hats removed, random-noise snare replaced by a tonal backbeat. BPM, melody and exact duration unchanged. Reproduce: tools/generate_clean_audio.py. Not subjectively auditioned.\n')
 
-export=(REV/'generated-project/export_presets.cfg').read_text();export=export.replace('exclude_filter="','exclude_filter="catalog_*.gd,restored_controls.gd,catalog-fixtures/*,');export=re.sub(r'^include_filter=.*$', 'include_filter="songs/*/*.dat,songs/*/ORIGIN.txt"',export,flags=re.M);(OUT/'export_presets.cfg').write_text(export)
+export=(REV/'generated-project/export_presets.cfg').read_text();export=export.replace('exclude_filter="','exclude_filter="catalog_*.gd,restored_controls.gd,catalog-fixtures/*,');export=re.sub(r'^include_filter=.*$', 'include_filter="songs/*/*.dat,songs/*/ORIGIN.txt,switch_adapter/intro/clip.frames"',export,flags=re.M);(OUT/'export_presets.cfg').write_text(export)
 # Exported imports get new UIDs. Keep the reviewed path references and avoid
 # dozens of stale imported-audio/texture UID warnings during native startup.
 for p in OUT.rglob('*'):

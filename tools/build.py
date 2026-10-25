@@ -28,13 +28,14 @@ def verify_test_result(name, text):
     markers["render_preparation"]="RENDER_PREPARATION_RESULT"
     markers["stage_lighting"]="STAGE_LIGHTING_RESULT"
     markers["menu_preview"]="MENU_PREVIEW_RESULT"
+    markers["startup_intro"]="STARTUP_INTRO_RESULT"
     marker=markers[name]
     lines=[line[len(marker):].strip() for line in text.splitlines() if line.startswith(marker)]
     v.require(len(lines)==1,"Missing or duplicate test result: "+name)
     result=json.loads(lines[0])
     v.require(not result.get("failures"),"Test assertion failures: "+name)
     if name=="dependency_delta":
-        v.require(len(result.get("scripts_loaded",[]))==11,"Incomplete dependency delta check")
+        v.require(len(result.get("scripts_loaded",[]))==12,"Incomplete dependency delta check")
     else:
         v.require(result.get("checks",0)>0,"No checks executed: "+name)
     return result
@@ -111,6 +112,11 @@ def main():
             font=(project/FONT).read_bytes()
             v.require(len(font)==16437296 and v.sha256(font)==FONT_SHA, "Unexpected complete CJK face; deliberately update the pin if changing fonts")
             files[FONT]=font
+            intro_path="switch_adapter/intro/clip.frames"
+            if (project/intro_path).is_file():
+                intro=(project/intro_path).read_bytes()
+                v.require(intro.startswith(b"OSINTRO1") and len(intro)<=16*1024*1024,"Invalid bounded intro archive")
+                files[intro_path]=intro
             final=pack(original,files);v.verify_pck(final)
             v.require(unpack(final)==files,"PCK post-export roundtrip mismatch")
             out.parent.mkdir(parents=True,exist_ok=True);v.write_new(out,final)
@@ -144,7 +150,7 @@ def main():
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
         out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)
-        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[])]
+        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:

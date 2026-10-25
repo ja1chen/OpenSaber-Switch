@@ -109,7 +109,7 @@ func run() -> void:
 	var first_text := FileAccess.get_file_as_string(latest)
 	var rows := read_rows(latest)
 	check(rows[0].kind=="header" and rows[0].schema==4,"saved schema header")
-	check(rows[0].game_version=="0.3.12-menu3" and rows[0].source=="host_fixture","build and fixture source are explicit")
+	check(rows[0].game_version=="0.3.14-intro2" and rows[0].source=="host_fixture","build and fixture source are explicit")
 	var save_status: Dictionary = motion.diagnostic_save_status()
 	check(save_status.ok and save_status.verified and save_status.file_bytes==first_text.to_utf8_buffer().size(),"completed status requires exact file verification")
 	check(rows[0].pose_source=="gyro","header identifies requested relative gyro pose")

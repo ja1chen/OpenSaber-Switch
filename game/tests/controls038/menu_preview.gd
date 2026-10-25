@@ -26,8 +26,6 @@ func run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate()
 	root.add_child(game)
 	menu = game.menu
-	var splash: Node = game.get_node("GodotSplash")
-	splash.process_mode = Node.PROCESS_MODE_DISABLED
 	check(not menu.song_preview.playing and menu.song_preview.stream == null,"playlist initialization does not load or play preview")
 	await frames(12)
 	check(game.get_node("SwitchAdapter").initialized,"TV menu initializes during splash")
@@ -42,7 +40,7 @@ func run() -> void:
 	check(not menu.song_preview.playing,"slow startup remains silent while splash exists")
 	# Removing the splash while another screen is open must not start audio.
 	game._transition_game_state(game.gamestate_settings)
-	splash.queue_free()
+	while not game._startup_intro.finished: await frames(1)
 	await frames(6)
 	check(not menu._startup_preview_ready and not menu.song_preview.playing,"startup preview waits for the actual song menu")
 	game._main_menu_button()

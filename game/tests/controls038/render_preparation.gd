@@ -72,7 +72,8 @@ func run() -> void:
 		if game.get_node("SwitchAdapter").initialized: break
 		await frames(1)
 	game._transition_game_state(game.gamestate_settings)
-	await frames(210 if DisplayServer.get_name() != "headless" else 5)
+	while not game._startup_intro.finished: await frames(1)
+	await frames(5)
 	check(prep.warming and not prep.prepared,"home automatically scheduled preparation")
 	check(not prep._status.visible,"preparation stays out of settings")
 	pool_before = pool_state()

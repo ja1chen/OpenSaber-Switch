@@ -39,7 +39,8 @@ func _initialize() -> void:
 
 func run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate(); root.add_child(game)
-	await frames(210 if not screenshot_dir.is_empty() else 50)
+	while not game._startup_intro.finished: await frames(1)
+	await frames(5)
 	bridge = game.get_node("SwitchAdapter"); score = root.get_node("Scoreboard")
 	check(not bridge.gameplay_hud.visible,"menu hides gameplay statistics")
 	var song_panel: Control = game.main_menu.ui_control
