@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.14-intro2'
+GAME_VERSION='0.3.20-sync1'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -91,7 +91,7 @@ def main(s):
 	var map_started := Time.get_ticks_usec()
 ''')
  s=sub(s,'\t\tvr.log_error("Could not read map data from " + map_filename)','\t\tvr.log_error("Could not read map data from " + map_filename)\n\t\t_render_preparation.finish(false)\n\t\t_map_start_in_progress = false\n\t\treturn')
- s=sub(s,'\tif not Map.load_beatmap(info, map_difficulty, map_data):\n\t\treturn','\tif not Map.load_beatmap(info, map_difficulty, map_data):\n\t\t_render_preparation.finish(false)\n\t\t_map_start_in_progress = false\n\t\treturn\n\t_render_preparation.record_stage("map_load", map_started)')
+ s=sub(s,'\tif not Map.load_beatmap(info, map_difficulty, map_data):\n\t\treturn','\tif not Map.load_beatmap(info, map_difficulty, map_data):\n\t\t_render_preparation.finish(false)\n\t\t_render_preparation.show_load_error(Map.last_load_error if not Map.last_load_error.is_empty() else "Unsupported beatmap.")\n\t\t_map_start_in_progress = false\n\t\treturn\n\t_render_preparation.record_stage("map_load", map_started)')
  s=s.replace('AudioStreamOggVorbis.load_from_file(info.filepath + info.song_filename)','preload("res://switch_adapter/audio_loader.gd").load_song(info.filepath + info.song_filename)')
  s=sub(s,'''\tif Map.event_stack.is_empty():
 \t\tevent_driver.set_all_on(Map.color_left, Map.color_right)
@@ -217,6 +217,8 @@ func _play_selected_song_preview() -> void:
  s=s.replace('\tsong_preview.stop()\n\t_load_map_and_start','\tif _currently_selected_songlist_ref.is_empty(): return\n\tif Engine.has_singleton("NXMotion") and not get_tree().get_first_node_in_group("switch_feedback").can_start(): return\n\tsong_preview.stop()\n\t_load_map_and_start')
  return s
 edit('game/BeepSaberMainMenu.gd',menu)
+edit('game/BeepSaberMainMenu.gd',lambda s:sub(s,'func _discover_all_songs(seek_path: String) -> void:\n','func _discover_all_songs(seek_path: String) -> void:\n\tvar before := _all_songs.size()\n') .replace('\nfunc _set_cur_playlist(songs:', '\n\tprint("SONG_LIBRARY ", JSON.stringify({"source":seek_path,"accepted":_all_songs.size()-before,"total":_all_songs.size()}))\n\nfunc _set_cur_playlist(songs:'))
+
 # ConfigFile.load merges into a reused object; clear before loading saved state.
 edit('game/Settings.gd',lambda s:s.replace('\tvar config_error := config.load(CONFIG_PATH)','\tconfig.clear()\n\tvar config_error := config.load(CONFIG_PATH)'))
 # VR keys relied on TextEdit retaining focus. A controller must focus the keys,
@@ -253,6 +255,17 @@ edit('game/LightSaber.gd',lambda s:sub(s,
  '\tif Scoreboard.paused or not controller.get_meta("switch_pose_valid", false): return',
  '\tif Scoreboard.paused or not controller.get_meta("switch_pose_valid", false): return\n\t# A synthetic elbow/body translation is not a new controller swing. Keep\n\t# ray histories updating, but do not score a stationary orientation tail.\n\tif controller.get_meta("switch_virtual_arm", false) and not controller.get_meta("switch_input_motion", false): return'))
 
+# Bounded timing evidence only: preserve all original gates and cut ordering.
+def timing_saber(s):
+ s=sub(s,'\tif Scoreboard.paused or not controller.get_meta("switch_pose_valid", false): return', '\tif Scoreboard.paused: return\n\tif not controller.get_meta("switch_pose_valid", false):\n\t\t_timing_rejection(area, "pose_invalid")\n\t\treturn')
+ s=sub(s,'\tif controller.get_meta("switch_virtual_arm", false) and not controller.get_meta("switch_input_motion", false): return','\tif controller.get_meta("switch_virtual_arm", false) and not controller.get_meta("switch_input_motion", false):\n\t\t_timing_rejection(area, "input_motion_gate")\n\t\treturn')
+ s=sub(s,'\tif last_dt <= 0.0 or (saber_end - saber_end_past).length() / last_dt < 0.20: return','\tif last_dt <= 0.0 or (saber_end - saber_end_past).length() / last_dt < 0.20:\n\t\t_timing_rejection(area, "tip_speed_gate")\n\t\treturn')
+ s=sub(s,'\tif cutplane.normal.length_squared() < 0.5: return','\tif cutplane.normal.length_squared() < 0.5:\n\t\t_timing_rejection(area, "degenerate_cut_plane")\n\t\treturn\n\tget_tree().call_group("switch_feedback", "timing_event", "contact", note, type, "accepted")')
+ return s+'\nfunc _timing_rejection(area: Area3D, reason: String) -> void:\n\tvar note := area.get_parent()\n\tif note is BeepCube and note.mi.visible:\n\t\tget_tree().call_group("switch_feedback", "timing_event", "rejected", note, type, reason)\n'
+edit('game/LightSaber.gd',timing_saber)
+edit('game/BeepSaber_Game.gd',lambda s:sub(s,'\tsong_player.play(0.0)','\tget_tree().call_group("switch_feedback", "timing_begin")\n\tsong_player.play(0.0)'))
+edit('game/Cuttable.gd',lambda s:sub(s,'\ttransform.origin.z += speed * delta','\tvar previous_z := transform.origin.z\n\ttransform.origin.z += speed * delta\n\tif self is BeepCube and previous_z < 0.0 and transform.origin.z >= 0.0:\n\t\tget_tree().call_group("switch_feedback", "timing_event", "reference", self)'))
+
 def cube(s):
  s=s.replace('\tScoreboard.reset_combo()','\tScoreboard.reset_combo()\n\tget_tree().call_group("switch_feedback", "cut_feedback", "MISS", 0, false)',1)
  s=s.replace('\t\tScoreboard.note_cut(', '\t\tvar before := Scoreboard.points\n\t\tScoreboard.note_cut(',1)
@@ -260,6 +273,52 @@ def cube(s):
  s=s.replace('\t\tcutted.emit(false)','\t\tget_tree().call_group("switch_feedback", "cut_feedback", "WRONG COLOR", 0, false)\n\t\tcutted.emit(false)',1)
  return s
 edit('game/BeepCube/BeepCube.gd',cube)
+edit('game/BeepCube/BeepCube.gd',lambda s:sub(sub(s,'\tslice_particles.reset()\n\tmi.visible = true','\tslice_particles.reset()\n\tmi.visible = true\n\tget_tree().call_group("switch_feedback", "timing_spawn", self)'), 'func on_miss() -> void:\n','func on_miss() -> void:\n\tget_tree().call_group("switch_feedback", "timing_event", "miss", self)\n'))
+# Synchronize actual approach geometry and score reference using one cached
+# physics clock. Walls retain the body plane; blade-cut objects use HIT_Z.
+edit('game/Map.gd',lambda s:sub(s,'static var current_info: MapInfo','static var song_time_s := 0.0\nstatic var playback_clock_ready := false\nstatic var current_info: MapInfo'))
+edit('game/BeepSaber_Game.gd',lambda s:sub(sub(sub(s,
+ 'var _map_start_in_progress := false',
+ 'var _map_start_in_progress := false\nvar _song_timing = preload("res://switch_adapter/song_timing.gd").new()'),
+ 'func _ready() -> void:\n', 'func _ready() -> void:\n\tprocess_physics_priority = -80\n'),
+ '\tget_tree().call_group("switch_feedback", "timing_begin")',
+ '\t_song_timing.reset()\n\tMap.song_time_s = 0.0\n\tMap.playback_clock_ready = false\n\tget_tree().call_group("switch_feedback", "timing_begin")'))
+edit('game/scripts/GameState/Playing.gd',lambda s:sub(s,
+ '\tvar current_beat := game.song_player.get_playback_position() * Map.current_info.beats_per_minute * 0.016666666666666667',
+ '\tMap.song_time_s = game._song_timing.sample(game.song_player)\n\tMap.playback_clock_ready = true\n\tvar current_beat := Map.song_time_s * Map.current_info.beats_per_minute / 60.0'))
+edit('game/Cuttable.gd',lambda s:sub(sub(sub(sub(s,
+ 'var speed: float','const SongTiming = preload("res://switch_adapter/song_timing.gd")\n\nfunc _init() -> void:\n\tprocess_physics_priority = -60\n\nvar speed: float'),
+ '\tvar previous_z := transform.origin.z\n\ttransform.origin.z += speed * delta',
+ '\tif not Map.playback_clock_ready: return\n\tvar previous_z := transform.origin.z\n\ttransform.origin.z = SongTiming.note_z(beat, Map.current_info.beats_per_minute, Map.song_time_s)'),
+ 'previous_z < 0.0 and transform.origin.z >= 0.0','previous_z < SongTiming.HIT_Z and transform.origin.z >= SongTiming.HIT_Z'),
+ 'global_transform.origin.z > Constants.MISS_Z','global_transform.origin.z > Constants.MISS_Z + SongTiming.HIT_Z').replace('global_transform.origin.z > -3.0','global_transform.origin.z > -3.0 + SongTiming.HIT_Z').replace('func _physics_process(delta: float)', 'func _physics_process(_delta: float)'))
+for path,expression in [('game/BeepCube/BeepCube.gd','-(note_info.beat - current_beat) * Constants.BEAT_DISTANCE'),('game/Chain/ChainLink.gd','-(beat - current_beat) * Constants.BEAT_DISTANCE'),('game/Bomb/Bomb.gd','-distance * Constants.BEAT_DISTANCE')]:
+ edit(path,lambda s,e=expression:sub(s,e,e+' + preload("res://switch_adapter/song_timing.gd").HIT_Z'))
+edit('game/BeepCube/BeepCube.gd',lambda s:sub(sub(s,
+ 'clampf((1.0 - absf(global_transform.origin.z)) / 0.5, 0.0, 1.0)',
+ 'preload("res://switch_adapter/song_timing.gd").beat_accuracy(global_transform.origin.z)'),
+ '\t\tScoreboard.note_cut(transform.origin, beat_accuracy, cut_angle_accuracy, cut_distance_accuracy, travel_distance_factor)',
+ '\t\tScoreboard.note_cut(transform.origin, beat_accuracy, cut_angle_accuracy, cut_distance_accuracy, travel_distance_factor)\n\t\tget_tree().call_group("switch_feedback", "timing_score", self, saber_type, {"timing_points":beat_accuracy*50.0,"direction_points":cut_angle_accuracy*50.0,"center_points":cut_distance_accuracy*50.0,"base_points":roundf((beat_accuracy+cut_angle_accuracy+cut_distance_accuracy)*50.0*(1.0+travel_distance_factor)),"awarded_points":Scoreboard.points-before})'))
+def sync_wall(s):
+ s=sub(s,'var despawn_z: float','var beat: float\nvar half_depth: float\n\nfunc _init() -> void:\n\tprocess_physics_priority = -60\n\nvar despawn_z: float')
+ s=sub(s,'\ttransform.origin.z += speed * delta','\tif not Map.playback_clock_ready or Map.current_info == null: return\n\ttransform.origin.z = preload("res://switch_adapter/song_timing.gd").body_z(beat, Map.current_info.beats_per_minute, Map.song_time_s) - half_depth')
+ s=sub(s,'\tvar depth := z_size * 0.5','\tvar depth := z_size * 0.5\n\tbeat = wall_info.beat\n\thalf_depth = depth')
+ return s.replace('func _physics_process(delta: float)', 'func _physics_process(_delta: float)')
+edit('game/Wall/Wall.gd',sync_wall)
+def sync_arc(s):
+ s=sub(s,'var despawn_z: float','var despawn_z: float\nvar _spawn_time_s := 0.0')
+ s=sub(s,'\tarc_info = info','\tarc_info = info\n\t_spawn_time_s = current_beat * 60.0 / Map.current_info.beats_per_minute\n\tposition.z = 0.0')
+ for point in ['head_beat','tail_beat']:
+  expression='-(info.'+point+' - current_beat) * Constants.BEAT_DISTANCE'
+  s=sub(s,expression,expression+' + preload("res://switch_adapter/song_timing.gd").HIT_Z')
+ s=sub(s,'despawn_z = Constants.MISS_Z - tail_pos.z','despawn_z = Constants.MISS_Z + preload("res://switch_adapter/song_timing.gd").HIT_Z - tail_pos.z')
+ s=sub(s,'\ttransform.origin.z += speed * delta','\tif not Map.playback_clock_ready: return\n\ttransform.origin.z = (Map.song_time_s - _spawn_time_s) * speed')
+ return s.replace('func _process(delta: float)', 'func _process(_delta: float)')
+edit('game/Arc/Arc.gd',sync_arc)
+
+# TV viewing distance: keep the original per-cut values/animation, but use
+# readable glyph tessellation and 2.8x the original physical text size.
+edit('game/points_label.tscn',lambda s:sub(s,'font_size = 4\n','font_size = 32\npixel_size = 0.0035\n'))
 # Add beside compose.py's existing cube edits. Uses its edit()/sub() helpers.
 # Keep vendor untouched and record the generated file hashes through edit().
 PARTICLE_LIFECYCLE_SOURCE = 'extends Node3D\nclass_name BeepCubeSliceParticles\n\n@onready var c1 := $Particles3D as GPUParticles3D\nvar _expires_at_msec := 0\n\nfunc _ready() -> void:\n\t# A cut disables the pooled cube. Its short-lived effect must still tick.\n\tprocess_mode = Node.PROCESS_MODE_ALWAYS\n\tif OS.get_name() in ["Android", "Web"]:\n\t\tc1.free()\n\t\tc1 = null\n\telse:\n\t\tc1.one_shot = true\n\treset()\n\nfunc reset() -> void:\n\t_expires_at_msec = 0\n\tvisible = false\n\tif is_instance_valid(c1): c1.emitting = false\n\tset_process(false)\n\nfunc fire() -> void:\n\tif not is_instance_valid(c1): return\n\t# Restart the burst on every reuse, not when the pooled note is spawned.\n\tvisible = true\n\tc1.restart() # restart also enables emission; do not restart from reset().\n\t_expires_at_msec = Time.get_ticks_msec() + ceili(c1.lifetime * 1000.0) + 150\n\tset_process(true)\n\nfunc _process(_delta: float) -> void:\n\t# Real-time expiry also bounds the effect after pauses or a stalled frame.\n\tif _expires_at_msec > 0 and Time.get_ticks_msec() >= _expires_at_msec:\n\t\treset()\n'
@@ -296,6 +355,124 @@ edit('game/scripts/Utils.gd',lambda s:func(func(s.replace('var thread_finished :
 	return OK'''))
 edit('game/scripts/SwingableRayCast/SwingableRayCast.gd',lambda s:s.replace('remove_child($debug_ball)', '$debug_ball.queue_free()'))
 edit('game/Map.gd',lambda s:s.replace('if not note_data[i] is Dictionary: continue','if not note_data[i] is Dictionary:\n\t\t\t\ti += 1\n\t\t\t\tcontinue'))
+# JSON numbers arrive as floats, while normalized adapters can supply integers.
+edit('game/scripts/Utils.gd',lambda s:sub(s,'if dict.has(key) and dict[key] is float:\n\t\t@warning_ignore("unsafe_cast")\n\t\treturn dict[key] as float','if dict.has(key) and (dict[key] is float or dict[key] is int):\n\t\treturn float(dict[key])'))
+# V4 adapters preserve the fixed upstream tree and existing gameplay models.
+def v4_map_info(s):
+ s=sub(s,'var version: String','var version: String\nvar audio_data_filename := ""')
+ s+='''
+static func new_v4(source: Dictionary, load_path: String) -> MapInfo:
+	var decoded := preload("res://switch_adapter/beatmap_v4.gd").metadata(source)
+	if not decoded.ok:
+		vr.log_warning("V4 metadata: " + str(decoded.error))
+		return null
+	var info := new_v2(decoded.info, load_path)
+	info.version = source.version
+	info.audio_data_filename = decoded.audio_data
+	for i in info.difficulty_beatmaps.size():
+		info.difficulty_beatmaps[i].lightshow_filename = decoded.extras[i].lightshow
+		info.difficulty_beatmaps[i].characteristic = decoded.extras[i].characteristic
+	return info
+'''
+ return s
+edit('game/BeatmapInfo/MapInfo.gd',v4_map_info)
+def v4_chain_info(s):
+ s=sub(s,'var color: int','var color: int\nvar slice_beats: Array = []')
+ s=sub(s,'return ChainInfo.new(', 'var info := ChainInfo.new(')
+ s+='\n\tinfo.slice_beats = chain_dict.get("_slice_beats", [])\n\treturn info\n'
+ return s
+edit('game/BeatmapInfo/ChainInfo.gd',v4_chain_info)
+edit('game/Chain/ChainLink.gd',lambda s:sub(s,'beat = lerpf(chain_info.head_beat, chain_info.tail_beat, lerp_factor)','beat = float(chain_info.slice_beats[link_index]) if chain_info.slice_beats.size() == chain_info.slice_count else lerpf(chain_info.head_beat, chain_info.tail_beat, lerp_factor)'))
+
+edit('game/BeatmapInfo/DifficultyInfo.gd',lambda s:sub(s,'var difficulty: String','var difficulty: String\nvar lightshow_filename := ""\nvar characteristic := "Standard"'))
+def v4_map(s):
+ s=sub(s,'\telif info_dict.has("version"):\n', '\telif str(info_dict.get("version", "")).begins_with("4."):\n\t\treturn MapInfo.new_v4(info_dict, load_path)\n\telif info_dict.has("version"):\n')
+ signature='static func load_beatmap(info: MapInfo, difficulty: DifficultyInfo, map_data: Dictionary) -> bool:\n'
+ wrapper='''static var last_load_error := ""
+
+static func load_beatmap(info: MapInfo, difficulty: DifficultyInfo, map_data: Dictionary) -> bool:
+	last_load_error = ""
+	# Never leave the previous song's notes/lights after an invalid new load.
+	for stack in [note_stack, bomb_stack, obstacle_stack, arc_stack, chain_stack, event_stack]: stack.clear()
+	if info.version.begins_with("4.") or str(map_data.get("version", "")).begins_with("4."):
+		var decoded := preload("res://switch_adapter/beatmap_v4.gd").prepare(info.filepath, map_data, info.audio_data_filename, difficulty.lightshow_filename, info.beats_per_minute)
+		if not decoded.ok:
+			last_load_error = decoded.error
+			vr.log_warning("Beatmap load: " + last_load_error)
+			return false
+		map_data = decoded.data
+		for warning in decoded.get("warnings", []): vr.log_warning("V4 lighting: " + str(warning))
+	return _load_normalized_beatmap(info, difficulty, map_data)
+
+static func _load_normalized_beatmap(info: MapInfo, difficulty: DifficultyInfo, map_data: Dictionary) -> bool:
+'''
+ return sub(s,signature,wrapper)
+edit('game/Map.gd',v4_map)
+def stage_map(s):
+ s=sub(s,'static var last_load_error := ""','static var last_load_error := ""\nstatic var stage_rotation: Dictionary = {}')
+ s=sub(s,'\tlast_load_error = ""\n','\tlast_load_error = ""\n\tstage_rotation = {}\n\tvar stage_clock: Dictionary = {}\n')
+ s=sub(s,'\t\tmap_data = decoded.data','\t\tstage_clock = decoded.get("rotation_clock", {})\n\t\tmap_data = decoded.data')
+ s=sub(s,'\treturn _load_normalized_beatmap(info, difficulty, map_data)','''	var rotation := preload("res://switch_adapter/stage_rotation.gd").build(map_data,stage_clock)
+	if not rotation.ok:
+		last_load_error = rotation.error
+		return false
+	stage_rotation = rotation
+	return _load_normalized_beatmap(info, difficulty, map_data)''')
+ return s
+edit('game/Map.gd',stage_map)
+def stage_driver(s):
+ s=sub(s,'var ring_rot_speed := 0.0','''const StageRotation = preload("res://switch_adapter/stage_rotation.gd")
+var _ring_rotation_tween: Tween
+var _ring_bases: Array[Basis] = []
+var _ring_positions: Array[Vector3] = []
+var _stage_rotation_tracks: Array = []
+var ring_rot_speed := 0.0''')
+ s=sub(s,'func _ready() -> void:\n','''func _ready() -> void:
+	for ring in ring_holder.get_children():
+		if ring is Node3D:
+			_ring_bases.append(ring.basis)
+			_ring_positions.append(ring.position)
+''')
+ s=sub(s,'\t# update the level animations','\tif disabled or not _stage_rotation_tracks.is_empty(): return\n\t# update the level animations')
+ s=sub(s,'\t\t\t\tvar ringtween := ring_holder.create_tween()','''				if is_instance_valid(_ring_rotation_tween): _ring_rotation_tween.kill()
+				_ring_rotation_tween = ring_holder.create_tween()
+				var ringtween := _ring_rotation_tween''')
+ s+='''
+func reset_stage_motion(rotation_data: Dictionary = {}, legacy_rotation: bool = false) -> void:
+	if is_instance_valid(_ring_rotation_tween): _ring_rotation_tween.kill()
+	_ring_rotation_tween = null
+	ring_rot_speed = 0.0
+	ring_rot_inv_dir = false
+	rings_in = false
+	ring_anim_player.stop()
+	left_laser_anim_player.speed_scale = 1.0
+	right_laser_anim_player.speed_scale = 1.0
+	_stage_rotation_tracks = [] if legacy_rotation else rotation_data.get("tracks",[])
+	var index := 0
+	for ring in ring_holder.get_children():
+		if ring is Node3D:
+			ring.basis = _ring_bases[index]
+			ring.position = _ring_positions[index]
+			index += 1
+	update_stage_beat(0.0)
+
+func update_stage_beat(beat: float) -> void:
+	if disabled or _stage_rotation_tracks.is_empty(): return
+	var index := 0
+	for ring in ring_holder.get_children():
+		if ring is Node3D:
+			ring.basis = _ring_bases[index]
+			if index < _stage_rotation_tracks.size():
+				ring.rotate_z(-deg_to_rad(StageRotation.sample(_stage_rotation_tracks[index],beat)))
+			index += 1
+'''
+ return s
+edit('game/event_driver.gd',stage_driver)
+edit('game/scripts/GameState/Playing.gd',lambda s:sub(s,'\tvar look_ahead := current_beat + BEATS_AHEAD','\tgame.event_driver.update_stage_beat(current_beat)\n\tvar look_ahead := current_beat + BEATS_AHEAD'))
+edit('game/BeepSaber_Game.gd',lambda s:sub(s,'initialize(event_driver, Map.event_stack, Map.color_left, Map.color_right)','initialize(event_driver, Map.event_stack, Map.color_left, Map.color_right, Map.stage_rotation)'))
+edit('game/BeepSaber_Game.gd',lambda s:sub(s,'func _main_menu_button() -> void:\n','func _main_menu_button() -> void:\n\tevent_driver.reset_stage_motion()\n'))
+
+
 # 2D TV presentation reuses original controls; original virtual ray input is off.
 edit('OQ_Toolkit/OQ_UI2D/scripts/OQ_UI2DCanvas.gd',lambda s:func(s,'_input','func _input(_event: InputEvent) -> void:\n\tpass'))
 # Avoid original packaged song cover reference on the highscore template.
@@ -307,6 +484,8 @@ restore_catalog(OUT,edit,func,sub)
 # Restore only controller haptics after the baseline compatibility patches.
 from restore_haptics import apply as restore_haptics
 restore_haptics(OUT,edit,func,sub)
+# Include the referenced parser's attribution in both source and runtime.
+shutil.copy2(ROOT/'licenses/OpenSaberPlus-MIT.txt',OUT/'LICENSE-OpenSaberPlus.txt')
 # Own adapter files and frozen, already-reviewed motion foundation.
 shutil.copytree(ROOT/'adapter',OUT/'switch_adapter',dirs_exist_ok=True)
 for p in (REV/'vendor/probe-v040').glob('*.gd'):shutil.copy2(p,OUT/p.name)
@@ -320,7 +499,7 @@ for name in ['first_light','ember_drift','neon_tide']:
   shutil.copy2(clean,dst/info['_songFilename'])
   with (dst/'ORIGIN.txt').open('a') as f:f.write('\nSwitch 0.3 clean mix: stochastic hi-hats removed, random-noise snare replaced by a tonal backbeat. BPM, melody and exact duration unchanged. Reproduce: tools/generate_clean_audio.py. Not subjectively auditioned.\n')
 
-export=(REV/'generated-project/export_presets.cfg').read_text();export=export.replace('exclude_filter="','exclude_filter="catalog_*.gd,restored_controls.gd,catalog-fixtures/*,');export=re.sub(r'^include_filter=.*$', 'include_filter="songs/*/*.dat,songs/*/ORIGIN.txt,switch_adapter/intro/clip.frames"',export,flags=re.M);(OUT/'export_presets.cfg').write_text(export)
+export=(REV/'generated-project/export_presets.cfg').read_text();export=export.replace('exclude_filter="','exclude_filter="catalog_*.gd,restored_controls.gd,catalog-fixtures/*,');export=re.sub(r'^include_filter=.*$', 'include_filter="songs/*/*.dat,songs/*/ORIGIN.txt,switch_adapter/intro/clip.frames,LICENSE-OpenSaberPlus.txt"',export,flags=re.M);(OUT/'export_presets.cfg').write_text(export)
 # Exported imports get new UIDs. Keep the reviewed path references and avoid
 # dozens of stale imported-audio/texture UID warnings during native startup.
 for p in OUT.rglob('*'):

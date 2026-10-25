@@ -380,11 +380,6 @@
     "code": "song_root"
   },
   {
-    "fixture": "reject_info_v4.zip",
-    "ok": false,
-    "code": "unsupported_version"
-  },
-  {
     "fixture": "reject_v4_hidden_underscore.zip",
     "ok": false,
     "code": "unsupported_version"
@@ -395,9 +390,14 @@
     "code": "unsupported_version"
   },
   {
-    "fixture": "reject_map_v4.zip",
+    "fixture": "reject_info_v4.zip",
     "ok": false,
-    "code": "unsupported_version"
+    "code": "metadata"
+  },
+  {
+    "fixture": "valid_empty_v4_map.zip",
+    "ok": true,
+    "code": null
   },
   {
     "fixture": "reject_map_v4_underscore.zip",
@@ -508,5 +508,160 @@
     "fixture": "reject_json_complexity.zip",
     "ok": false,
     "code": "json_complexity"
+  },
+  {
+    "fixture": "valid_v4.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_v4_v3_gameplay.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_v4_v2_gameplay.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_v4_no_lightshow.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "valid_v4_mixed_characteristics.zip",
+    "ok": true,
+    "code": null
+  },
+  {
+    "fixture": "reject_v4_index_colorNotes_i.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_bombNotes_i.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_obstacles_i.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_arcs_hi.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_arcs_ti.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_arcs_ai.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_chains_i.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_chains_ci.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_negative.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_fractional.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_index_text.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_chain_expansion.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_reversed_arc.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_rotation_lane.zip",
+    "ok": false,
+    "code": "unsupported_characteristic"
+  },
+  {
+    "fixture": "reject_v4_dynamic_njs.zip",
+    "ok": false,
+    "code": "unsupported_feature"
+  },
+  {
+    "fixture": "reject_v4_bpm_overlap.zip",
+    "ok": false,
+    "code": "audio_data"
+  },
+  {
+    "fixture": "reject_v4_frequency.zip",
+    "ok": false,
+    "code": "audio_data"
+  },
+  {
+    "fixture": "reject_v4_light_index.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_shared_map_second_light.zip",
+    "ok": false,
+    "code": "beatmap"
+  },
+  {
+    "fixture": "reject_v4_audio_data_escape.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_v4_light_escape.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_v4_audio_data_missing.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_v4_light_missing.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_v4_preview_missing.zip",
+    "ok": false,
+    "code": "reference"
+  },
+  {
+    "fixture": "reject_v4_bmp_typo.zip",
+    "ok": false,
+    "code": "metadata"
+  },
+  {
+    "fixture": "reject_v4_light_required_mod.zip",
+    "ok": false,
+    "code": "required_mod"
   }
 ]

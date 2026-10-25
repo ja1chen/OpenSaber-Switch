@@ -91,10 +91,13 @@ func run() -> void:
 	var manifest: Array = JSON.parse_string(FileAccess.get_file_as_string(FIXTURES + "manifest.json"))
 	print("EXPECTED_REJECTION_ERRORS_BEGIN")
 	for fixture: Dictionary in manifest:
+		print("SAFE_FIXTURE ", fixture.fixture)
 		var before := _snapshot(songs_root)
 		var installer := Installer.new()
 		var result: Dictionary = installer.install_zip(FIXTURES + fixture.fixture)
 		check(result.ok == fixture.ok, fixture.fixture + " expected ok=" + str(fixture.ok) + " got " + JSON.stringify(result))
+		if fixture.ok and not result.ok:
+			continue # Keep reporting failures instead of indexing a missing success payload.
 		if fixture.ok:
 			check(result.installed_path.begins_with(songs_root + "/") and result.installed_path.get_base_dir().get_base_dir() == songs_root, fixture.fixture + " installs one direct Songs child")
 			check(result.song_id.length() <= 57 and not result.song_id.contains("/") and not result.song_id.begins_with("."), fixture.fixture + " safe ID")

@@ -3,14 +3,17 @@ extends RefCounted
 ## contain rotation/unsupported events while their lights live in event boxes.
 ## Those channels keep the original no-lightshow ambience instead of going dark.
 
-static func initialize(driver: Node, events: Array, left: Color, right: Color) -> Dictionary:
+static func initialize(driver: Node, events: Array, left: Color, right: Color, rotation_data: Dictionary = {}) -> Dictionary:
+	var legacy_rotation := false
 	var channels: Dictionary = {}
 	for event in events:
+		if event != null and event.type == 8: legacy_rotation = true
 		if event != null and event.type >= 0 and event.type < 5 and event.value >= 0 and event.value <= 12:
 			channels[event.type] = true
+	driver.reset_stage_motion(rotation_data,legacy_rotation)
 	if driver.disabled:
 		driver.set_all_off()
 	else:
 		driver.set_all_on(left,right)
 		for channel: int in channels: driver.turn_light_off(channel)
-	return {"events":events.size(),"authored_light_channels":channels.keys(),"ambient_channels":5-channels.size(),"disabled":driver.disabled}
+	return {"events":events.size(),"authored_light_channels":channels.keys(),"ambient_channels":5-channels.size(),"disabled":driver.disabled,"rotation_mode":"legacy" if legacy_rotation else ("v3_boxes" if not rotation_data.get("tracks",[]).is_empty() else "none"),"rotation_source_groups":rotation_data.get("source_groups",0)}

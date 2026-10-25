@@ -2,6 +2,8 @@ extends Node
 ## Schedule real draws while the song menu is visible. GLES compilation itself
 ## remains synchronous in the NX runtime; yielding only separates the batches.
 
+var _load_error := ""
+var _load_error_until := 0
 var prepared := false
 var preparing := false # A Play request is waiting; background warming is separate.
 var warming := false
@@ -78,7 +80,8 @@ func _process(_delta: float) -> void:
 
 func _update_status() -> void:
 	if not is_instance_valid(_status): return
-	_status.visible = _menu_available() and (warming or preparing)
+	var show_error := not _load_error.is_empty() and Time.get_ticks_msec() < _load_error_until
+	_status.visible = _menu_available() and (warming or preparing or show_error)
 	_input_blocker.visible = preparing
 	if prepared:
 		_label.text = "Loading song…" if preparing else ""
@@ -86,6 +89,7 @@ func _update_status() -> void:
 		var progress := " %d/%d" % [completed_batches,_proxies.size()] if not _proxies.is_empty() else ""
 		_label.text = "Preparing game…" + progress
 	if preparing: _label.text += "   ·   B: Cancel"
+	elif show_error: _label.text = "Cannot load song: " + _load_error
 
 func prepare_in_menu(game: Node) -> void:
 	_ensure_status(game)
@@ -153,6 +157,7 @@ func _warm_in_menu(game: Node) -> void:
 	print("MENU_PREPARATION ",JSON.stringify(warm_report))
 
 func begin(game: Node) -> bool:
+	_load_error = ""
 	cancelled = false
 	preparing = true
 	_started_usec = Time.get_ticks_usec()
@@ -240,3 +245,8 @@ func finish(success: bool) -> void:
 	print("RENDER_PREPARATION ",JSON.stringify(last_report))
 	if is_instance_valid(_focus) and _focus.is_visible_in_tree(): _focus.grab_focus()
 	_focus = null
+
+func show_load_error(message: String) -> void:
+	_load_error = message
+	_load_error_until = Time.get_ticks_msec() + 15000
+	_update_status()

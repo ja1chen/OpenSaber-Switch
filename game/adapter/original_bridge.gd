@@ -39,6 +39,7 @@ var virtual_elbow_compensation := true
 
 var revisions := {"left": -1, "right": -1}
 var last_feedback_msec := 0
+var timing_diagnostics = preload("res://switch_adapter/timing_diagnostics.gd").new()
 var diagnostic := false
 var frame_count := 0
 var frame_sum := 0.0
@@ -129,8 +130,10 @@ func _ready() -> void:
 	hint.add_theme_color_override("font_outline_color",Color.BLACK)
 	hint.add_theme_constant_override("outline_size",5)
 	layer.add_child(hint)
-	feedback.position = Vector2(420,108)
-	feedback.add_theme_font_size_override("font_size",32)
+	feedback.position = Vector2(140,102)
+	feedback.size = Vector2(1000,54)
+	feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	feedback.add_theme_font_size_override("font_size",44)
 	feedback.add_theme_color_override("font_outline_color",Color.BLACK)
 	feedback.add_theme_constant_override("outline_size",7)
 	layer.add_child(feedback)
@@ -406,6 +409,7 @@ func _process(dt: float) -> void:
 	frame_count += 1
 	frame_sum += wall_dt
 	frame_max = maxf(frame_max,wall_dt)
+	timing_diagnostics.poll(game, control_mode, frame_max)
 	diagnostic_time += wall_dt
 	audio_log_elapsed += wall_dt
 	if diagnostic_time >= 1.0:
@@ -422,7 +426,7 @@ func _process(dt: float) -> void:
 		frame_sum = 0.0
 		frame_max = 0.0
 		diagnostic_time = 0.0
-	feedback.visible = Time.get_ticks_msec() - last_feedback_msec < 800
+	feedback.visible = Time.get_ticks_msec() - last_feedback_msec < 1100
 	flash.color.a = maxf(0.0,flash.color.a-dt*0.5)
 	var left: Dictionary = motion.side_status("left")
 	var right: Dictionary = motion.side_status("right")
@@ -466,6 +470,10 @@ func _update_tv_presentation() -> void:
 			motion_save_label.show()
 
 func _state_changed() -> void:
+	if timing_diagnostics.active:
+		timing_diagnostics.append({"kind":"state", "t_ms":Time.get_ticks_msec(), "state":game.gamestate.get_script().resource_path.get_file().get_basename(), "clock":timing_diagnostics.clock(game)})
+		if game.gamestate not in [game.gamestate_playing, game.gamestate_paused]: timing_diagnostics.finish()
+		elif game.gamestate == game.gamestate_paused: timing_diagnostics.flush()
 	_sync_motion_diagnostics()
 	_update_tv_presentation()
 	for saber in [game.left_saber,game.right_saber]:
@@ -705,7 +713,23 @@ func cut_feedback(kind: String, points: int, success: bool) -> void:
 	last_feedback_msec = Time.get_ticks_msec()
 	flash.color = Color(feedback.modulate.r,feedback.modulate.g,feedback.modulate.b,0.07)
 
+func timing_begin() -> void:
+	timing_diagnostics.begin(game, control_mode)
+
+func timing_spawn(note: Node) -> void:
+	timing_diagnostics.identify(note)
+
+func timing_event(kind: String, note: Node, side: int = -1, reason: String = "") -> void:
+	timing_diagnostics.note_event(kind, game, note, side, reason, control_mode)
+
+func timing_score(note: Node, side: int, details: Dictionary) -> void:
+	timing_diagnostics.note_event("score", game, note, side, "", control_mode, details)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE: timing_diagnostics.shutdown()
+
 func request_exit() -> void:
+	timing_diagnostics.shutdown()
 	if lan_panel != null: lan_panel.shutdown()
 	motion.set_haptics_paused(true) # Do not let wall/overlap loops restart during exit.
 	if motion.has_method("save_motion_diagnostics"): motion.save_motion_diagnostics("exit_request")

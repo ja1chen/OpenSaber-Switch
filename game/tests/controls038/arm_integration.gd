@@ -50,6 +50,7 @@ func make_cube(col: int,row: int,hand: int):
 	game.track.add_child(cube)
 	cube.spawn(load("res://game/BeatmapInfo/ColorNoteInfo.gd").new(0,col,row,hand,8,0),0)
 	cube.speed=0
+	cube.set_physics_process(false) # Static collision fixture; song-clock motion is tested separately.
 	cube.get_node("AnimationPlayer").stop()
 	cube.scale=Vector3.ONE
 	cube.set_collision_disabled(false)
@@ -110,7 +111,7 @@ func run() -> void:
 		motion.available["right" if side=="left" else "left"]=false
 		for row in 3:
 			for col in 4:
-				var target:=Vector3(-.9+.6*col,.8+.6*row,0)
+				var target:=Vector3(-.9+.6*col,.8+.6*row,load("res://switch_adapter/song_timing.gd").HIT_Z)
 				var aim:=find_pose(side,target)
 				motion.poses[side]=Basis(Vector3.FORWARD,-sweep_half)*aim
 				motion.revisions[side]+=1

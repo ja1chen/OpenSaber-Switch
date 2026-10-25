@@ -13,6 +13,7 @@ func no_system(font: Font, visited: Dictionary = {}) -> bool:
  if visited.has(font.get_instance_id()): return true
  visited[font.get_instance_id()]=true
  if font is FontFile and font.allow_system_fallback: return false
+ if font is FontVariation and not no_system(font.base_font,visited): return false
  for fallback in font.fallbacks:
   if not no_system(fallback,visited): return false
  return true
@@ -31,6 +32,22 @@ func run() -> void:
  check(missing.is_empty(),"simplified/traditional/mixed sample glyph coverage")
  check(not font.has_char(0x10ffff),"unsupported scalar negative control")
  check(font.get_supported_chars().length()==44810,"full SC face, not title-only subset")
+ var adapter=bridge.song_title_fonts
+ var proxy=FontFile.new()
+ var latin=load("res://OQ_Toolkit/OQ_UI2D/theme/RobotoMono-Medium.ttf")
+ proxy.fallbacks=[latin,latin]
+ proxy.set_cache_ascent(0,24,0.0);proxy.set_cache_descent(0,24,0.0)
+ var clean=adapter._wrap(proxy)
+ check(clean is FontVariation and clean.base_font is FontFile and not clean.base_font.data.is_empty(),"empty cached proxy replaced with real font face")
+ check(clean.get_ascent(24)>0 and clean.get_descent(24)>0,"discard zero metrics from serialized proxy")
+ check(clean.get_string_size("OpenSaber",HORIZONTAL_ALIGNMENT_LEFT,-1,24).is_equal_approx(latin.get_string_size("OpenSaber",HORIZONTAL_ALIGNMENT_LEFT,-1,24)),"preserve original Latin face and size")
+ var results=adapter._get_cjk("results")
+ check(results!=font and results.data==font.data,"UI and result share only immutable font bytes")
+ check(results.get_rids()[0]!=font.get_rids()[0],"independent native glyph caches for UI and result")
+ var metrics=font.get_string_size(TITLE,HORIZONTAL_ALIGNMENT_LEFT,-1,24)
+ results.get_string_size(TITLE,HORIZONTAL_ALIGNMENT_LEFT,-1,32)
+ results.clear_cache()
+ check(font.get_string_size(TITLE,HORIZONTAL_ALIGNMENT_LEFT,-1,24).is_equal_approx(metrics),"result cache changes cannot alter UI title metrics")
  for control in bridge.song_title_fonts.bound_controls:
   var key := "normal_font" if control is RichTextLabel else "font"
   check(no_system(control.get_theme_font(key)),"all fallback chains local: "+str(control.name))

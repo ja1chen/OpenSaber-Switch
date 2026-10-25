@@ -5,6 +5,8 @@ extends RefCounted
 ## responsive; cancel_check must then be thread-safe. Cancellation is cooperative.
 ## Files and JSON are preserved byte-for-byte, never converted or stripped.
 
+const V4 = preload("beatmap_v4.gd")
+
 const SONGS_DIRECTORY := "user://OpenSaber/Songs"
 const MAX_ARCHIVE_BYTES := 64 * 1024 * 1024
 const MAX_FILE_BYTES := 64 * 1024 * 1024
@@ -423,8 +425,25 @@ func _validate_song(files: Dictionary) -> Dictionary:
 	if not parsed.ok:
 		return parsed
 	var info: Dictionary = parsed.data
+	var v4_metadata: Dictionary = {}
+	var audio_data: Dictionary = {}
+	if info.has("version") and not info.has("_version"):
+		v4_metadata = V4.metadata(info)
+		if not v4_metadata.ok: return v4_metadata
+		info = v4_metadata.info
+		if not v4_metadata.audio_data.is_empty():
+			var audio_reference := _check_reference(v4_metadata.audio_data, prefix, files, ["dat", "json"], "audio data")
+			if not audio_reference.ok: return audio_reference
+			var audio_result := _read_staged_json(files, prefix + v4_metadata.audio_data)
+			if not audio_result.ok: return audio_result
+			audio_data = audio_result.data
+			var clock := V4.timeline(audio_data, info._beatsPerMinute)
+			if not clock.ok: return clock
+		if not v4_metadata.preview.is_empty():
+			var preview_reference := _check_reference(v4_metadata.preview, prefix, files, AUDIO_EXTENSIONS, "preview audio")
+			if not preview_reference.ok: return preview_reference
 	if info.has("version") or not info.get("_version") is String or not str(info._version).begins_with("2."):
-		return _fail("unsupported_version", "This player supports v2 Info.dat metadata, not v4 or other metadata formats.")
+		return _fail("unsupported_version", "This player supports V2 and V4 Info.dat metadata.")
 	if not info.get("_songName") is String or str(info._songName).strip_edges().is_empty():
 		return _fail("metadata", "Info.dat is missing a non-empty song name.")
 	for key: String in ["_songName", "_songSubName", "_songAuthorName", "_levelAuthorName", "_environmentName"]:
@@ -448,6 +467,7 @@ func _validate_song(files: Dictionary) -> Dictionary:
 		return _fail("metadata", "Info.dat must contain at least one difficulty set.")
 	var difficulty_count := 0
 	var checked_maps: Dictionary = {}
+	var difficulty_index := 0
 	for set_data: Variant in info._difficultyBeatmapSets:
 		if not set_data is Dictionary or not set_data.get("_difficultyBeatmaps") is Array or set_data._difficultyBeatmaps.is_empty():
 			return _fail("metadata", "Each difficulty set must contain beatmaps.")
@@ -466,8 +486,19 @@ func _validate_song(files: Dictionary) -> Dictionary:
 				return reference
 			difficulty_count += 1
 			var map_name: String = prefix + difficulty._beatmapFilename
-			if checked_maps.has(map_name):
-				continue
+			var light_data: Dictionary = {}
+			var light_name := ""
+			if not v4_metadata.is_empty():
+				light_name = v4_metadata.extras[difficulty_index].lightshow
+				if not light_name.is_empty():
+					reference = _check_reference(light_name, prefix, files, ["dat", "json"], "lightshow")
+					if not reference.ok: return reference
+					var light_result := _read_staged_json(files, prefix + light_name, true)
+					if not light_result.ok: return light_result
+					light_data = light_result.data
+			difficulty_index += 1
+			var map_key := map_name + "|" + light_name
+			if checked_maps.has(map_key): continue
 			var map_result := _read_staged_json(files, map_name)
 			if not map_result.ok:
 				return map_result
@@ -479,8 +510,14 @@ func _validate_song(files: Dictionary) -> Dictionary:
 				return _fail("unsupported_version", "Beatmap version must be a string: " + map_name)
 			var v2 := (beatmap.has("_version") or not beatmap.has("version")) and (str(version).begins_with("1.") or str(version).begins_with("2."))
 			var v3 := beatmap.has("version") and str(version).begins_with("3.")
+			var v4 := beatmap.has("version") and str(version) in ["4.0.0", "4.1.0"]
+			if v4 or not v4_metadata.is_empty():
+				var converted := V4.decode_beatmap(beatmap, audio_data, light_data, info._beatsPerMinute)
+				if not converted.ok: return converted
+				checked_maps[map_key] = true
+				continue
 			if not v2 and not v3:
-				return _fail("unsupported_version", "Only v2/v3 beatmaps are supported; v4 is not converted or stripped: " + map_name)
+				return _fail("unsupported_version", "Unsupported beatmap version: " + map_name)
 			var array_fields: Array = ["_notes", "_obstacles", "_events", "_sliders"] if v2 else ["colorNotes", "bombNotes", "obstacles", "sliders", "burstSliders", "basicBeatmapEvents"]
 			for key: String in array_fields:
 				if beatmap.has(key) and not beatmap[key] is Array:
@@ -488,7 +525,7 @@ func _validate_song(files: Dictionary) -> Dictionary:
 				for element: Variant in beatmap.get(key, []):
 					if not element is Dictionary:
 						return _fail("beatmap", "A beatmap element is not an object: " + key)
-			checked_maps[map_name] = true
+			checked_maps[map_key] = true
 	return {"ok": true, "prefix": prefix, "song_name": info._songName, "difficulty_count": difficulty_count}
 
 func _number(value: Variant) -> bool:
@@ -503,7 +540,7 @@ func _check_reference(value: Variant, prefix: String, files: Dictionary, extensi
 		return _fail("reference", "Referenced " + label + " is missing or has different filename capitalization: " + str(value))
 	return {"ok": true}
 
-func _read_staged_json(files: Dictionary, name: String) -> Dictionary:
+func _read_staged_json(files: Dictionary, name: String, lightshow: bool = false) -> Dictionary:
 	if files[name].size < 1 or files[name].size > MAX_JSON_BYTES:
 		return _fail("json_size", "Metadata/beatmap JSON must be non-empty and no larger than 8 MiB: " + name)
 	var source := FileAccess.open(files[name].path, FileAccess.READ)
@@ -513,9 +550,9 @@ func _read_staged_json(files: Dictionary, name: String) -> Dictionary:
 	source.close()
 	if bytes.size() != files[name].size:
 		return _fail("read", "The staged JSON could not be read completely: " + name)
-	return _parse_json(bytes, name)
+	return _parse_json(bytes, name, lightshow)
 
-func _parse_json(bytes: PackedByteArray, label: String) -> Dictionary:
+func _parse_json(bytes: PackedByteArray, label: String, lightshow: bool = false) -> Dictionary:
 	if bytes.is_empty() or bytes.size() > MAX_JSON_BYTES:
 		return _fail("json_size", "Metadata/beatmap JSON must be non-empty and no larger than 8 MiB: " + label)
 	# Bound nesting before passing untrusted input to the JSON parser.
@@ -523,6 +560,7 @@ func _parse_json(bytes: PackedByteArray, label: String) -> Dictionary:
 	var in_string := false
 	var escaped := false
 	var structural_nodes := 0
+	var node_budget: int = V4.MAX_LIGHTSHOW_NODES if lightshow else MAX_JSON_NODES
 	for index in range(bytes.size()):
 		if (index & 0xffff) == 0 and _cancelled():
 			return _cancel_result()
@@ -545,7 +583,7 @@ func _parse_json(bytes: PackedByteArray, label: String) -> Dictionary:
 			depth -= 1
 		elif byte == 44:
 			structural_nodes += 1
-		if structural_nodes > MAX_JSON_NODES:
+		if structural_nodes > node_budget:
 			return _fail("json_complexity", "JSON contains too many elements: " + label)
 	var json_text := bytes.get_string_from_utf8()
 	if json_text.to_utf8_buffer() != bytes:
@@ -553,6 +591,9 @@ func _parse_json(bytes: PackedByteArray, label: String) -> Dictionary:
 	var parser := JSON.new()
 	if parser.parse(json_text) != OK or not parser.data is Dictionary:
 		return _fail("json", "Invalid metadata/beatmap JSON object: " + label)
+	if lightshow:
+		var compact := V4.compact_lightshow(parser.data)
+		if not compact.ok: return compact
 	var pending: Array = [parser.data]
 	var visited := 0
 	while not pending.is_empty():

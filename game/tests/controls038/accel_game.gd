@@ -55,7 +55,7 @@ func run() -> void:
 	if cube.get_parent(): cube.get_parent().remove_child(cube)
 	game.track.add_child(cube)
 	cube.spawn(load("res://game/BeatmapInfo/ColorNoteInfo.gd").new(0,1,1,0,8,0),0)
-	cube.speed=0;cube.get_node("AnimationPlayer").stop();cube.scale=Vector3.ONE
+	cube.set_physics_process(false);cube.speed=0;cube.get_node("AnimationPlayer").stop();cube.scale=Vector3.ONE
 	cube.position=game.left_saber.global_position+game.left_saber.global_basis.y*.7
 	cube.set_collision_disabled(false)
 	motion.acceleration=Vector3(0,1.20,0)

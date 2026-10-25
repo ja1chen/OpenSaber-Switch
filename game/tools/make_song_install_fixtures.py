@@ -135,6 +135,74 @@ def altered_info(**updates):
     return info
 
 
+def make_v4_fixtures():
+    info = {"version": "4.0.1", "song": {"title": "V4 Original Fixture", "subTitle": "Synthetic", "author": "Fixture generator"},
+            "audio": {"songFilename": "song.wav", "bpm": 120, "audioDataFilename": "AudioData.dat", "previewStartTime": 0, "previewDuration": 0.01},
+            "songPreviewFilename": "preview.wav", "coverImageFilename": "cover.png",
+            "difficultyBeatmaps": [{"characteristic": "Standard", "difficulty": "Expert", "beatmapAuthors": {"mappers": ["Fixture generator"]}, "beatmapDataFilename": "Easy.dat", "lightshowDataFilename": "Lightshow.dat", "noteJumpMovementSpeed": 12, "noteJumpStartBeatOffset": 0}]}
+    gameplay = {"version": "4.0.0", "colorNotes": [{"b": 12, "i": 1}, {}, {"b": 8, "i": 1}, {"b": 4}],
+                "colorNotesData": [{"x": 0, "y": 1, "d": 1}, {"x": 3, "y": 2, "c": 1, "d": 6, "a": 15}],
+                "bombNotes": [{"b": 8}], "bombNotesData": [{"x": 2, "y": 1}],
+                "obstacles": [{"b": 2}], "obstaclesData": [{"d": 6, "x": 0, "y": 0, "w": 1, "h": 5}],
+                "arcs": [{"hb": 4, "tb": 8, "ti": 1}], "arcsData": [{"m": 1.2, "tm": 1.4, "a": 2}],
+                "chains": [{"hb": 8, "tb": 12, "i": 1}], "chainsData": [{"tx": 1, "ty": 0, "c": 4, "s": 0.8}]}
+    audio = {"version": "4.0.0", "songFrequency": 44100, "songSampleCount": 176400,
+             "bpmData": [{"si": 0, "ei": 88200, "sb": 0, "eb": 4}, {"si": 88200, "ei": 176400, "sb": 4, "eb": 12}]}
+    lights = {"version": "4.0.0", "basicEvents": [{"b": 8}, {"b": 8, "i": 1}, {"b": 12, "i": 2}],
+              "basicEventsData": [{"t": 0, "i": 0, "f": 0}, {"t": 0, "i": 5, "f": 1}, {"t": 8, "i": 1, "f": 1}]}
+    folder = ROOT / "tests/fixtures/v4"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, data in [("Info.dat", info), ("Easy.dat", gameplay), ("AudioData.dat", audio), ("Lightshow.dat", lights)]:
+        (folder / name).write_bytes(packed(data))
+    def entries(i=info, g=gameplay, a=audio, l=lights):
+        return files(i, g) + [("AudioData.dat", packed(a)), ("Lightshow.dat", packed(l)), ("preview.wav", wav())]
+    save("valid_v4", archive(entries()), ok=True)
+    hybrid = copy.deepcopy(info)
+    hybrid["difficultyBeatmaps"][0].pop("lightshowDataFilename")
+    save("valid_v4_v3_gameplay", archive(entries(hybrid, V3)), ok=True)
+    save("valid_v4_v2_gameplay", archive(entries(hybrid, V2)), ok=True)
+    save("valid_v4_no_lightshow", archive(entries(hybrid)), ok=True)
+    mixed = copy.deepcopy(info)
+    mixed["difficultyBeatmaps"].append({**mixed["difficultyBeatmaps"][0], "characteristic": "360Degree"})
+    save("valid_v4_mixed_characteristics", archive(entries(mixed)), ok=True)
+    for table, key in [("colorNotes", "i"), ("bombNotes", "i"), ("obstacles", "i"), ("arcs", "hi"), ("arcs", "ti"), ("arcs", "ai"), ("chains", "i"), ("chains", "ci")]:
+        bad = copy.deepcopy(gameplay); bad[table][0][key] = 999
+        save("reject_v4_index_" + table + "_" + key, archive(entries(g=bad)), code="beatmap")
+    for label, value in [("negative", -1), ("fractional", 0.5), ("text", "0")]:
+        bad = copy.deepcopy(gameplay); bad["colorNotes"][0]["i"] = value
+        save("reject_v4_index_" + label, archive(entries(g=bad)), code="beatmap")
+    bad = copy.deepcopy(gameplay); bad["chainsData"][0]["c"] = 999999
+    save("reject_v4_chain_expansion", archive(entries(g=bad)), code="beatmap")
+    bad = copy.deepcopy(gameplay); bad["arcs"][0]["tb"] = 1
+    save("reject_v4_reversed_arc", archive(entries(g=bad)), code="beatmap")
+    bad = copy.deepcopy(gameplay); bad["colorNotes"][0]["r"] = 15
+    save("reject_v4_rotation_lane", archive(entries(g=bad)), code="unsupported_characteristic")
+    bad = copy.deepcopy(gameplay); bad["version"] = "4.1.0"; bad["njsEvents"] = [{"b": 1}]
+    save("reject_v4_dynamic_njs", archive(entries(g=bad)), code="unsupported_feature")
+    bad = copy.deepcopy(audio); bad["bpmData"][1]["si"] = 0
+    save("reject_v4_bpm_overlap", archive(entries(a=bad)), code="audio_data")
+    bad = copy.deepcopy(audio); bad["songFrequency"] = 0
+    save("reject_v4_frequency", archive(entries(a=bad)), code="audio_data")
+    bad = copy.deepcopy(lights); bad["basicEvents"][0]["i"] = 88
+    save("reject_v4_light_index", archive(entries(l=bad)), code="beatmap")
+    shared = copy.deepcopy(info)
+    shared["difficultyBeatmaps"].append({**shared["difficultyBeatmaps"][0], "difficulty": "Hard", "lightshowDataFilename": "SecondLight.dat"})
+    save("reject_v4_shared_map_second_light", archive(entries(i=shared) + [("SecondLight.dat", packed(bad))]), code="beatmap")
+    for label, modify in [
+        ("audio_data_escape", lambda i: i["audio"].update(audioDataFilename="../AudioData.dat")),
+        ("light_escape", lambda i: i["difficultyBeatmaps"][0].update(lightshowDataFilename="../Lightshow.dat")),
+        ("audio_data_missing", lambda i: i["audio"].update(audioDataFilename="missing.dat")),
+        ("light_missing", lambda i: i["difficultyBeatmaps"][0].update(lightshowDataFilename="missing.dat")),
+        ("preview_missing", lambda i: i.update(songPreviewFilename="missing.wav")),
+    ]:
+        bad = copy.deepcopy(info); modify(bad)
+        save("reject_v4_" + label, archive(entries(i=bad)), code="reference")
+    bad = copy.deepcopy(info); bad["audio"]["bmp"] = bad["audio"].pop("bpm")
+    save("reject_v4_bmp_typo", archive(entries(i=bad)), code="metadata")
+    bad = copy.deepcopy(lights); bad["customData"] = {"requirements": ["Chroma"]}
+    save("reject_v4_light_required_mod", archive(entries(l=bad)), code="required_mod")
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     base = archive(files())
@@ -223,11 +291,11 @@ def main():
     save("reject_multiple_roots", archive([("a/"+n,b) for n,b in files()] + [("outside.txt", b"out")]), code="song_root")
     save("reject_outside_empty_folder", archive([("a/"+n,b) for n,b in files()] + [("outside/", b"")]), code="song_root")
     for label, info in [
-        ("info_v4", {"version": "4.0.0"}),
         ("v4_hidden_underscore", altered_info(_version="4.0.0")),
         ("info_both_versions", altered_info(version="4.0.0")),
     ]: save("reject_" + label, archive(files(info)), code="unsupported_version")
-    save("reject_map_v4", archive(files(beatmap={"version":"4.0.0"})), code="unsupported_version")
+    save("reject_info_v4", archive(files({"version":"4.0.0"})), code="metadata")
+    save("valid_empty_v4_map", archive(files(beatmap={"version":"4.0.0"})), ok=True)
     save("reject_map_v4_underscore", archive(files(beatmap={"_version":"4.0.0"})), code="unsupported_version")
     save("reject_map_both_versions", archive(files(beatmap={"_version":"2.0.0","version":"4.0.0"})), code="unsupported_version")
     save("reject_required_mod_info", archive(files(altered_info(_customData={"_requirements":["Noodle Extensions"]}))), code="required_mod")
@@ -258,6 +326,7 @@ def main():
     save("reject_json_depth", archive([("Info.dat",b'{"x":' + b'['*60 + b'0' + b']'*60 + b'}')] + files()[1:]), code="json_depth")
     save("reject_json_size", archive([("Info.dat",b" "*(8*1024*1024+1))] + files()[1:]), code="json_size")
     save("reject_json_complexity", archive([("Info.dat", b'{"many":[' + b'0,'*250001 + b'0]}')] + files()[1:]), code="json_complexity")
+    make_v4_fixtures()
     (OUT / "manifest.json").write_text(json.dumps(MANIFEST, indent=2)+"\n")
     (OUT / "expected_info.json").write_bytes(packed(INFO))
     (OUT / "README.txt").write_text("All archives are generated offline by tools/make_song_install_fixtures.py.\nNo network calls, copyrighted music, downloaded maps, scripts, or executables are used.\nThe audio is 10 ms of synthetic silence and the cover is a self-generated 1x1 PNG.\nHostile files contain inert data and must only be passed to the safe installer.\nmanifest.json lists expected results; sparse oversized input is created at test runtime.\n")

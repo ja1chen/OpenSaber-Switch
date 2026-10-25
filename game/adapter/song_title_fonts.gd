@@ -5,31 +5,60 @@ const FONT_PATH := "res://switch_adapter/fonts/NotoSansCJKsc-Regular.otf"
 var cjk: FontFile
 var wrapped: Dictionary = {}
 var bound_controls: Array[Control] = []
+var _cjk_data: PackedByteArray
+var _cjk_scopes: Dictionary = {}
 
-func _get_cjk() -> FontFile:
-	if cjk == null:
-		cjk = FontFile.new()
-		var error := cjk.load_dynamic_font(FONT_PATH)
-		if error != OK:
-			push_error("Bundled song-title font failed to load: %s" % error)
+func _get_cjk(scope: String = "ui") -> FontFile:
+	if not _cjk_scopes.has(scope):
+		if _cjk_data.is_empty():
+			_cjk_data = FileAccess.get_file_as_bytes(FONT_PATH)
+		# This engine's load_dynamic_font returns OK even when the read fails.
+		if _cjk_data.size() != 16437296 or _cjk_data.slice(0, 4).get_string_from_ascii() != "OTTO":
+			push_error("Bundled song-title font data is missing or incomplete")
 			return null
-		# load_dynamic_font resets this property, so set it after loading.
-		cjk.allow_system_fallback = false
-		cjk.multichannel_signed_distance_field = false
-	return cjk
+		var font := FontFile.new()
+		# Share immutable source bytes, never the native glyph/atlas caches.
+		font.data = _cjk_data
+		font.allow_system_fallback = false
+		font.multichannel_signed_distance_field = false
+		_cjk_scopes[scope] = font
+		if scope == "ui": cjk = font
+	return _cjk_scopes[scope]
 
-func _wrap(base: Font) -> Font:
-	if base == null: return _get_cjk()
-	var id := base.get_instance_id()
+func _wrap(base: Font, scope: String = "ui") -> Font:
+	if base == null: return _get_cjk(scope)
+	var id := "%s:%s" % [scope, base.get_instance_id()]
 	if wrapped.has(id): return wrapped[id]
-	var font := base.duplicate() as Font
+	var font: Font
+	if base is FontFile:
+		if base.data.is_empty():
+			# Upstream themes contain empty FontFile proxies with serialized zero
+			# metrics. Use the real fallback face instead of duplicating that cache.
+			if base.fallbacks.is_empty(): return _get_cjk(scope)
+			font = FontVariation.new()
+			font.base_font = _wrap(base.fallbacks[0], scope)
+		else:
+			font = FontFile.new()
+			font.data = base.data
+			for property in ["antialiasing", "generate_mipmaps", "multichannel_signed_distance_field", "msdf_pixel_range", "msdf_size", "force_autohinter", "hinting", "subpixel_positioning", "keep_rounding_remainders", "oversampling", "fixed_size", "fixed_size_scale_mode"]:
+				font.set(property, base.get(property))
+			font.allow_system_fallback = false
+	else:
+		font = base.duplicate() as Font
+		if font is FontVariation:
+			font.base_font = _wrap(base.base_font, scope)
 	wrapped[id] = font
-	if font is FontFile: font.allow_system_fallback = false
 	var fallbacks: Array[Font] = []
 	for fallback in base.fallbacks:
-		fallbacks.append(_wrap(fallback))
-	var bundled := _get_cjk()
-	if bundled != null: fallbacks.append(bundled)
+		if base is FontFile and base.data.is_empty() and fallback == base.fallbacks[0]: continue
+		var clean := _wrap(fallback, scope)
+		if not fallbacks.has(clean): fallbacks.append(clean)
+	# A variation also needs its cleaned base's fallback chain.
+	if font is FontVariation and font.base_font != null:
+		for fallback in font.base_font.fallbacks:
+			if not fallbacks.has(fallback): fallbacks.append(fallback)
+	var bundled := _get_cjk(scope)
+	if bundled != null and not fallbacks.has(bundled): fallbacks.append(bundled)
 	font.fallbacks = fallbacks
 	return font
 
@@ -56,7 +85,7 @@ func apply_to_game(game: Node, catalog: Control) -> void:
 	var mesh := title.mesh.duplicate() as TextMesh
 	var base_font: Font = mesh.font
 	if base_font == null: base_font = game.get_node("SwitchAdapter").hint.get_theme_font("font")
-	mesh.font = _wrap(base_font)
+	mesh.font = _wrap(base_font, "results")
 	# The upstream 4 px TextMesh loses dense CJK strokes. Tessellate at 32 px
 	# at a readable 2x title size; all other result fields remain unchanged.
 	if mesh.font_size < 32:

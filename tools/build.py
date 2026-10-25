@@ -29,13 +29,20 @@ def verify_test_result(name, text):
     markers["stage_lighting"]="STAGE_LIGHTING_RESULT"
     markers["menu_preview"]="MENU_PREVIEW_RESULT"
     markers["startup_intro"]="STARTUP_INTRO_RESULT"
+    markers["v4_beatmap"]="V4_BEATMAP_RESULT"
+    markers["stage_rotation"]="STAGE_ROTATION_RESULT"
+    markers["title_return"]="TITLE_RETURN_RESULT"
+    markers["timing_diagnostics"]="TIMING_DIAGNOSTICS_RESULT"
+    markers["song_timing"]="SONG_TIMING_RESULT"
+    markers["v4_light_budget"]="V4_LIGHT_BUDGET_RESULT"
+    markers["safe_song_install"]="SAFE_SONG_INSTALL_RESULT"
     marker=markers[name]
     lines=[line[len(marker):].strip() for line in text.splitlines() if line.startswith(marker)]
     v.require(len(lines)==1,"Missing or duplicate test result: "+name)
     result=json.loads(lines[0])
     v.require(not result.get("failures"),"Test assertion failures: "+name)
     if name=="dependency_delta":
-        v.require(len(result.get("scripts_loaded",[]))==12,"Incomplete dependency delta check")
+        v.require(len(result.get("scripts_loaded",[]))==22,"Incomplete dependency delta check")
     else:
         v.require(result.get("checks",0)>0,"No checks executed: "+name)
     return result
@@ -69,6 +76,28 @@ def parse_base(path):
     parsed = v.parse_nro(raw, require_pinned_program=False)
     v.require(v.sha256(parsed["program"]) == PROGRAM_SHA, "Native program identity mismatch")
     return parsed
+
+def test_installer(godot, tmp, out, dry=False):
+    # macOS /var is a symlink; keep the installer's real-path safety check intact.
+    tmp=tmp.resolve()
+    # Run the untrusted-archive suite in a distinct project, without the
+    # game's autoloads, network UI or actual user settings/songs.
+    installer_project=tmp/"installer";installer_project.mkdir()
+    (installer_project/"adapter").mkdir()
+    for script in ("safe_song_install.gd","beatmap_v4.gd"):
+        shutil.copy2(GAME/"adapter"/script,installer_project/"adapter"/script)
+    shutil.copytree(GAME/"tests/fixtures/song_install",installer_project/"tests/fixtures/song_install")
+    shutil.copy2(GAME/"tests/test_safe_song_install.gd",installer_project/"tests/test_safe_song_install.gd")
+    (installer_project/"project.godot").write_text('[application]\nconfig/name="OfflineSafeSongInstallerTest"\n')
+    command=[godot,"--headless","--path",str(installer_project),"--script","res://tests/test_safe_song_install.gd"]
+    if dry:run(command,dry=True)
+    else:
+        log_path=out/"safe_song_install.log"
+        with log_path.open("w") as log:
+            result=subprocess.run(command,env=godot_env(tmp/"installer-home"),stdout=log,stderr=subprocess.STDOUT,text=True,timeout=300)
+        if result.returncode:raise SystemExit("Failed safe_song_install; inspect build/test-logs")
+        verify_test_result("safe_song_install",log_path.read_text())
+        print("PASSED safe_song_install (host only)")
 
 def main():
     if not __debug__: raise SystemExit("Do not run Python with -O.")
@@ -150,7 +179,7 @@ def main():
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
         out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)
-        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[])]
+        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:
@@ -162,5 +191,6 @@ def main():
                 if result.returncode:raise SystemExit("Failed "+name+"; inspect build/test-logs")
                 verify_test_result(name,result.stdout+result.stderr)
                 print("PASSED",name,"(host only)")
+            test_installer(godot,Path(tmp),out,args.dry_run)
 
 if __name__=="__main__":main()
