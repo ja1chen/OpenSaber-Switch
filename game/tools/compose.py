@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.26-motion2'
+GAME_VERSION='0.3.28-ui1'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -147,6 +147,18 @@ edit('game/scripts/GameState/NewHighscore.gd',lambda s:func(s,'_ready','''func _
 edit('game/scripts/GameState/Settings.gd',lambda s:sub(s,'game.show_MapSourceDialogs(true)','game.show_MapSourceDialogs(false)'))
 edit('game/scripts/GameState/Playing.gd',lambda s:s.replace('\tif game.left_controller.by_just_pressed():\n\t\tgame._transition_game_state(game.gamestate_paused)\n',''))
 edit('game/scripts/GameState/Playing.gd',lambda s:sub(s,'if game.song_player.get_playback_position() < 0.5:', 'if preload("res://switch_adapter/audio_restart_gate.gd").ready(game.song_player.get_playback_position(), Time.get_ticks_msec() - game._audio_restart_requested_msec):'))
+# Skip before instantiation so hidden center walls have no mesh or collision area.
+edit('game/scripts/GameState/Playing.gd',lambda s:sub(s,'''\t\tvar wall := wall_template.instantiate() as Wall
+\t\twall.spawn(Map.obstacle_stack.pop_back() as ObstacleInfo, current_beat)''','''\t\tvar obstacle := Map.obstacle_stack.pop_back() as ObstacleInfo
+\t\tif Settings.hide_center_walls and obstacle.overlaps_center_lanes(): continue
+\t\tvar wall := wall_template.instantiate() as Wall
+\t\twall.spawn(obstacle, current_beat)'''))
+edit('game/BeatmapInfo/ObstacleInfo.gd',lambda s:s+'''
+# Four lanes occupy [0,4). Keep walls entirely outside the middle two lanes.
+# Include overhead walls: the fixed TV player cannot crouch either.
+func overlaps_center_lanes() -> bool:
+\treturn width > 0 and line_index < 3 and line_index + width > 1
+''')
 edit('OQ_Toolkit/vr_autoload.gd',lambda s:func(s,'initialize','''func initialize(origin: XROrigin3D, camera: XRCamera3D, left_hand: BeepSaberController, right_hand: BeepSaberController, _render_scale: float = 1.0) -> void:
 	_init_vr_log()
 	vrOrigin = origin
@@ -221,6 +233,34 @@ edit('game/BeepSaberMainMenu.gd',lambda s:sub(s,'func _discover_all_songs(seek_p
 
 # ConfigFile.load merges into a reused object; clear before loading saved state.
 edit('game/Settings.gd',lambda s:s.replace('\tvar config_error := config.load(CONFIG_PATH)','\tconfig.clear()\n\tvar config_error := config.load(CONFIG_PATH)'))
+def center_wall_settings(s):
+ s=sub(s,'var events: bool:', '''var hide_center_walls: bool:
+\tset(value):
+\t\thide_center_walls = value
+\t\tset_and_emit(&"hide_center_walls", value)
+var events: bool:''')
+ s=sub(s,'\tbombs_enabled = true,','\tbombs_enabled = true,\n\thide_center_walls = true,')
+ s=sub(s,'\tbombs_enabled = Utils.get_bool(settings_dict, "bombs_enabled", true)','\tbombs_enabled = Utils.get_bool(settings_dict, "bombs_enabled", true)\n\thide_center_walls = Utils.get_bool(settings_dict, "hide_center_walls", true)')
+ return s
+edit('game/Settings.gd',center_wall_settings)
+def center_wall_panel(s):
+ s=sub(s,'@onready var bombs_enabled_control :=', '@onready var hide_center_walls_control := $ScrollContainer/VBox/hide_center_walls as CheckButton\n@onready var bombs_enabled_control :=')
+ s=sub(s,'\tbombs_enabled_control.button_pressed = Settings.bombs_enabled','\tbombs_enabled_control.button_pressed = Settings.bombs_enabled\n\thide_center_walls_control.set_pressed_no_signal(Settings.hide_center_walls)')
+ return s+'''
+func _on_hide_center_walls_toggled(button_pressed: bool) -> void:
+\tSettings.hide_center_walls = button_pressed
+'''
+edit('game/settings_Panel.gd',center_wall_panel)
+def center_wall_panel_scene(s):
+ s=sub(s,'[node name="SaberThicknessRow"', '''[node name="hide_center_walls" type="CheckButton" parent="ScrollContainer/VBox"]
+layout_mode = 2
+tooltip_text = "Hide walls in the middle two lanes, including overhead walls. Keep side walls."
+theme = SubResource("3")
+text = "Hide Center Walls:"
+
+[node name="SaberThicknessRow"''')
+ return s+'\n[connection signal="toggled" from="ScrollContainer/VBox/hide_center_walls" to="." method="_on_hide_center_walls_toggled"]\n'
+edit('game/settings_Panel.tscn',center_wall_panel_scene)
 # VR keys relied on TextEdit retaining focus. A controller must focus the keys,
 # so direct only their generated text edits to the original TextEdit instance.
 def virtual_keyboard(s):
@@ -385,6 +425,11 @@ edit('game/BeatmapInfo/ChainInfo.gd',v4_chain_info)
 edit('game/Chain/ChainLink.gd',lambda s:sub(s,'beat = lerpf(chain_info.head_beat, chain_info.tail_beat, lerp_factor)','beat = float(chain_info.slice_beats[link_index]) if chain_info.slice_beats.size() == chain_info.slice_count else lerpf(chain_info.head_beat, chain_info.tail_beat, lerp_factor)'))
 
 edit('game/BeatmapInfo/DifficultyInfo.gd',lambda s:sub(s,'var difficulty: String','var difficulty: String\nvar lightshow_filename := ""\nvar characteristic := "Standard"'))
+edit('game/BeatmapInfo/DifficultyInfo.gd',lambda s:s+'''
+func display_name() -> String:
+\treturn difficulty + (" (" + characteristic + ")" if characteristic != "Standard" else "")
+''')
+edit('game/BeepSaberMainMenu.gd',lambda s:sub(sub(s,'diff_menu.add_item(diff.custom_name)','diff_menu.add_item(diff.display_name())'),'diff.difficulty + " / " + diff.custom_name','diff.display_name()'))
 def v4_map(s):
  s=sub(s,'\telif info_dict.has("version"):\n', '\telif str(info_dict.get("version", "")).begins_with("4."):\n\t\treturn MapInfo.new_v4(info_dict, load_path)\n\telif info_dict.has("version"):\n')
  signature='static func load_beatmap(info: MapInfo, difficulty: DifficultyInfo, map_data: Dictionary) -> bool:\n'

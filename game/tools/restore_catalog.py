@@ -130,10 +130,9 @@ var _cancel_button: Button
         s=s.replace('if selected_song.uploader_id == -1: return', 'if selected_song == null or selected_song.uploader_id == -1: return')
         s=s.replace('var scroll_ratio := (new_value + v_scroll.page) / scroll_range','if scroll_range <= 0.0 or prev_request == null: return\n\tvar scroll_ratio := (new_value + v_scroll.page) / scroll_range')
         s=func(s,'_update_cover','''func _update_cover(result: int, _response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if result == 0 and _current_cover_to_download < item_list.item_count and CatalogPolicy.safe_jpeg(body):
-		var img := Image.new()
-		if img.load_jpg_from_buffer(body) == OK and not img.is_empty():
-			if maxi(img.get_width(), img.get_height()) > 512: img.resize(512,512)
+	if result == 0 and _current_cover_to_download < item_list.item_count:
+		var img := preload("res://switch_adapter/cover_policy.gd").decode(body)
+		if img != null:
 			item_list.set_item_icon(_current_cover_to_download, ImageTexture.create_from_image(img))
 	_current_cover_to_download += 1
 	update_next_cover()

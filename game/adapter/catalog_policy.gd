@@ -35,9 +35,10 @@ static func allows_url(url: String, purpose: String) -> bool:
 	var path := url.trim_prefix(origin + "/")
 	# Only published version hash files returned by the official API. No queries,
 	# alternate authorities, ports, percent-decoding or arbitrary CDN paths.
-	var extension := {"cover":".jpg", "preview":".mp3", "archive":".zip"}[purpose] as String
-	if not path.ends_with(extension): return false
-	return is_hash(path.trim_suffix(extension))
+	var extensions: Array = [".jpg",".jpeg",".png"] if purpose == "cover" else [{"preview":".mp3", "archive":".zip"}[purpose]]
+	for extension: String in extensions:
+		if path.ends_with(extension) and is_hash(path.trim_suffix(extension)): return true
+	return false
 
 static func is_hash(value: String) -> bool:
 	if value.length() != 40: return false

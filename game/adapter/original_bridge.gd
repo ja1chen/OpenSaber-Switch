@@ -34,7 +34,14 @@ var accel_height_assist = AccelHeightAssist.new()
 var accel_status := {"left":"waiting_reference", "right":"waiting_reference"}
 var accel_announced_ready := false
 var mode_toggle_down := false
-var pose_source_toggle_down := false
+var recenter_mode_down := false
+var recenter_direction := "diagonal"
+var recenter_pressed := {"left":false,"right":false}
+const RECENTER_DIRECTIONS := ["diagonal","up","forward","down"]
+var tv_style = preload("res://switch_adapter/tv_style.gd").new()
+var result_actions := HBoxContainer.new()
+var result_repeat := Button.new()
+var result_menu := Button.new()
 var virtual_elbow_compensation := true
 
 var revisions := {"left": -1, "right": -1}
@@ -73,9 +80,11 @@ func _enter_tree() -> void:
 	_bind("switch_pause", KEY_P, JOY_BUTTON_START)
 	_bind("switch_diagnostics", KEY_F3, JOY_BUTTON_BACK)
 	_bind("switch_control_mode", KEY_Y, JOY_BUTTON_X) # Physical Nintendo Y -> Godot X.
-	_bind("switch_pose_source", KEY_G, JOY_BUTTON_Y) # Physical Nintendo X -> Godot Y.
-	_bind_trigger("switch_left_sheath", KEY_Z, JOY_AXIS_TRIGGER_LEFT)
-	_bind_trigger("switch_right_sheath", KEY_X, JOY_AXIS_TRIGGER_RIGHT)
+	_bind("switch_recenter_direction", KEY_G, JOY_BUTTON_Y) # Physical Nintendo X -> Godot Y.
+	_bind_trigger("switch_left_recenter", JOY_AXIS_TRIGGER_LEFT)
+	_bind_trigger("switch_right_recenter", JOY_AXIS_TRIGGER_RIGHT)
+	for obsolete in ["switch_pose_source","switch_left_sheath","switch_right_sheath"]:
+		if InputMap.has_action(obsolete): InputMap.erase_action(obsolete)
 
 func _bind(action: String, key: Key, button: JoyButton) -> void:
 	if not InputMap.has_action(action): InputMap.add_action(action)
@@ -87,12 +96,8 @@ func _bind(action: String, key: Key, button: JoyButton) -> void:
 	b.button_index = button
 	InputMap.action_add_event(action,b)
 
-func _bind_trigger(action: String, key: Key, axis: JoyAxis) -> void:
-	if not InputMap.has_action(action): InputMap.add_action(action,0.5)
-	InputMap.action_erase_events(action)
-	var keyboard := InputEventKey.new()
-	keyboard.physical_keycode = key
-	InputMap.action_add_event(action,keyboard)
+func _bind_trigger(action: String, axis: JoyAxis) -> void:
+	InputMap.action_set_deadzone(action,0.5)
 	var trigger := InputEventJoypadMotion.new()
 	trigger.axis = axis
 	trigger.axis_value = 1.0
@@ -103,6 +108,8 @@ func _ready() -> void:
 	add_to_group("switch_feedback")
 	motion = Motion.new()
 	add_child(motion)
+	motion.set_gyro_pose_enabled(true)
+	add_child(tv_style)
 	layer.hide()
 	add_child(layer)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -245,8 +252,33 @@ func _finish_setup() -> void:
 	# The original score nodes keep their data updates; presentation uses a TV HUD.
 	game.endscore.position = Vector3(0,1.7,-0.8)
 	game.endscore.scale = Vector3.ONE * 2.3
+	var result_mesh := game.get_node("EndScore") as MeshInstance3D
+	var result_material := result_mesh.get_active_material(0).duplicate() as ShaderMaterial
+	result_material.shader = preload("res://switch_adapter/tv_panel.gdshader")
+	result_material.set_shader_parameter("background_color",tv_style.BACKGROUND)
+	result_material.set_shader_parameter("border_color",tv_style.BORDER)
+	result_mesh.material_override = result_material
 	menu_controls = [game.menu.songs_menu,game.menu.diff_menu,game.menu.get_node("Play_Button"),game.menu.get_node("Settings_Button"),game.menu.playlist_selector,game.menu.get_node("LoadPlaylists_Button"),game.menu.get_node("Exit_Button"),game.menu.get_node("Search_Button"),game.menu.delete_button,catalog_button]
 	menu_controls.append(upload_button)
+	result_actions.name = "ResultActions"
+	result_actions.position = Vector2(360,548)
+	result_actions.size = Vector2(560,56)
+	result_actions.add_theme_constant_override("separation",20)
+	for button in [result_repeat,result_menu]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size",24)
+		result_actions.add_child(button)
+	result_repeat.text = "Repeat"
+	result_menu.text = "Main Menu"
+	result_repeat.pressed.connect(func(): if can_start(): game._restart_button())
+	result_menu.pressed.connect(game._main_menu_button)
+	result_repeat.focus_neighbor_left = result_repeat.get_path_to(result_menu)
+	result_repeat.focus_neighbor_right = result_repeat.get_path_to(result_menu)
+	result_menu.focus_neighbor_left = result_menu.get_path_to(result_repeat)
+	result_menu.focus_neighbor_right = result_menu.get_path_to(result_repeat)
+	result_actions.hide()
+	layer.add_child(result_actions)
+	tv_style.install(layer)
 	song_title_fonts.apply_to_game(game, catalog_panel)
 	initialized = true
 	_state_changed()
@@ -280,36 +312,16 @@ func _configure_pause_buttons() -> void:
 		var button := panel.get_node(names[i]) as Button
 		button.focus_neighbor_top = button.get_path_to(panel.get_node(names[posmod(i-1,names.size())]))
 		button.focus_neighbor_bottom = button.get_path_to(panel.get_node(names[(i+1)%names.size()]))
-		button.focus_entered.connect(_set_pause_button_selected.bind(button,true))
-		button.focus_exited.connect(_set_pause_button_selected.bind(button,false))
-		_set_pause_button_selected(button,false)
 
 func _configure_home_panel_style() -> void:
 	# The original VR panels have different TV scales. Keep their visible
 	# outline widths equal, and align the score panel to the actual song panel.
 	for panel: Control in [game.main_menu.ui_control,game.highscore_canvas.ui_control]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color.BLACK
-		style.border_color = Color.WHITE
-		style.set_border_width_all(roundi(4.0 / panel.scale.x))
+		style.bg_color = tv_style.BACKGROUND
+		style.border_color = tv_style.BORDER
+		style.set_border_width_all(roundi(2.0 / panel.scale.x))
 		panel.add_theme_stylebox_override("panel",style)
-
-func _set_pause_button_selected(button: Button, selected: bool) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("ffd45c") if selected else Color("151923")
-	style.border_color = Color("ffd45c") if selected else Color("717987")
-	style.set_border_width_all(4 if selected else 2)
-	style.set_corner_radius_all(6)
-	for state in ["normal","hover","pressed"]:
-		button.add_theme_stylebox_override(state,style)
-	var focus := StyleBoxFlat.new()
-	focus.bg_color = Color.TRANSPARENT
-	focus.border_color = Color.WHITE
-	focus.set_border_width_all(3)
-	focus.set_corner_radius_all(6)
-	button.add_theme_stylebox_override("focus",focus)
-	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color","font_hover_pressed_color"]:
-		button.add_theme_color_override(state,Color("10131a") if selected else Color.WHITE)
 
 func _physics_process(dt: float) -> void:
 	if not initialized: return
@@ -320,11 +332,11 @@ func _physics_process(dt: float) -> void:
 		var controller: BeepSaberController = game.left_controller if side == "left" else game.right_controller
 		var saber: LightSaber = game.left_saber if side == "left" else game.right_saber
 		var reset: bool = revisions[side] != status.revision or not status.ready or dt > 0.1
-		var arm_pose: Dictionary = virtual_arm.sample(side, motion.get_pose(side) if status.ready else Basis.IDENTITY,
+		var orientation: Basis = _recentered_orientation(motion.get_pose(side),saber) if status.ready else Basis.IDENTITY
+		var arm_pose: Dictionary = virtual_arm.sample(side, orientation,
 			int(status.revision), bool(status.ready), dt, virtual_arm_mode, virtual_elbow_compensation)
 		reset = reset or arm_pose.reset_history
 		controller.set_meta("switch_virtual_arm", true)
-		var orientation: Basis = motion.get_pose(side) if status.ready else Basis.IDENTITY
 		var shoulder_offset: Dictionary = shoulder_compensation.sample(side, orientation, int(status.revision), bool(status.ready), dt, control_mode == "dynamic")
 		reset = reset or shoulder_offset.reset_history
 		var acceleration_offset := Vector3.ZERO
@@ -418,6 +430,7 @@ func _process(dt: float) -> void:
 			if performance_backend.has_method("get_performance_status"): native_phases=performance_backend.get_performance_status()
 		var performance_row: Dictionary = runtime_performance.take(native_phases,motion.take_performance_status())
 		performance_row["mode"]=control_mode
+		performance_row["recenter_direction"]=recenter_direction
 		performance_row["playing"]=game.gamestate==game.gamestate_playing
 		timing_diagnostics.append(performance_row)
 	timing_diagnostics.poll(game, control_mode, frame_max)
@@ -446,10 +459,10 @@ func _process(dt: float) -> void:
 	elif keyboard_purpose.visible: guide = "D-pad selects letters; A enters the selected key. Select Enter to confirm, or B to cancel."
 	elif game.map_source_dialogs.visible: guide = "Online songs: D-pad chooses list / actions; A confirms. B returns one level. Downloads can be cancelled."
 	elif game.gamestate == game.gamestate_playing: guide = "Same color scores. Wrong direction lowers score. Wrong color / miss breaks combo. Left stick: dodge / duck."
-	elif game.gamestate == game.gamestate_paused: guide = "Y: switch control mode (%s) | X: Pose %s | B/+: resume | D-pad: select" % [{"dynamic":"Dynamic", "accel":"Accel EXP", "shoulder":"Original"}[control_mode],"Gyro" if _gyro_pose_on() else "Native"]
+	elif game.gamestate == game.gamestate_paused: guide = "Y: control (%s) | X: center (%s) | B/+: resume | D-pad: select" % [{"dynamic":"Dynamic", "accel":"Accel EXP", "shoulder":"Original"}[control_mode],_recenter_direction_name()]
 	elif game.gamestate == game.gamestate_settings: guide = "A operates selected setting; Apply saves. B cancels changes and returns."
 	elif game.gamestate == game.gamestate_mapcomplete: guide = "Result: A retries this difficulty. B returns to songs."
-	hint.text = "L: left recenter | R: right recenter | A: confirm | B: cancel | +: pause | -: diagnostics\n" + guide + "\nLeft: %s   Right: %s%s" % [left.get("status","?"),right.get("status","?")," | "+frame_text if diagnostic else ""]
+	hint.text = "L/ZL: left center | R/ZR: right center | A: confirm | B: cancel | +: pause | -: diagnostics\n" + guide + "\nLeft: %s   Right: %s%s" % [left.get("status","?"),right.get("status","?")," | "+frame_text if diagnostic else ""]
 	if control_mode == "accel" and hint.visible:
 		hint.text += "\nAccel L: %s | R: %s (automatic reference; no hold required)" % [_accel_status_label("left"), _accel_status_label("right")]
 
@@ -464,6 +477,11 @@ func _update_tv_presentation() -> void:
 	game.point_label.hide()
 	game.percent_indicator.hide()
 	gameplay_hud.visible = game.gamestate in [game.gamestate_playing,game.gamestate_paused]
+	result_actions.visible = game.gamestate == game.gamestate_mapcomplete
+	if result_actions.visible:
+		for name in ["Repeat","MainMenu"]:
+			game.endscore.get_node(name).hide()
+		game.endscore.set_buttons_disabled(true)
 	hud_score.text = (game.point_label.mesh as TextMesh).text
 	hud_combo.text = (game.multiplier_label.mesh as TextMesh).text
 	hud_accuracy.text = "Hit rate\n" + game.percent_indicator.label.text
@@ -491,7 +509,8 @@ func _state_changed() -> void:
 		saber.saber_visual.tail.last_pos.clear()
 		saber.saber_visual.tail.imm_geo.clear_surfaces()
 	mode_toggle_down = Input.is_action_pressed("switch_control_mode")
-	pose_source_toggle_down = Input.is_action_pressed("switch_pose_source")
+	recenter_mode_down = Input.is_action_pressed("switch_recenter_direction")
+	for side in ["left","right"]: recenter_pressed[side] = Input.is_action_pressed("switch_"+side+"_recenter")
 	_update_hint_visibility()
 	if lan_panel != null and lan_panel.visible and game.gamestate != game.gamestate_mapselection: lan_panel.cancel_and_close()
 	motion.stop_rumble()
@@ -514,6 +533,7 @@ func _state_changed() -> void:
 		game.pause_menu.ui_control.visible = game.pause_menu.is_visible_in_tree()
 		game.pause_menu.ui_control.get_node("continue").grab_focus()
 	elif game.gamestate == game.gamestate_settings: _focus_first(game.settings_panel)
+	elif game.gamestate == game.gamestate_mapcomplete: result_repeat.grab_focus()
 
 func focus_keyboard(prefer_enter: bool = false) -> void:
 	if not game.highscore_keyboard.visible: return
@@ -540,15 +560,13 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"): game._render_preparation.cancel()
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action("switch_pose_source"):
-		var allowed := game.gamestate == game.gamestate_paused and _can_toggle_control_mode() and motion.has_method("set_gyro_pose_enabled")
+	if event.is_action("switch_recenter_direction"):
+		var allowed := _can_toggle_control_mode()
 		if event.is_released():
-			pose_source_toggle_down = Input.is_action_pressed("switch_pose_source")
+			recenter_mode_down = Input.is_action_pressed("switch_recenter_direction")
 		elif event.is_pressed() and not event.is_echo():
-			if not pose_source_toggle_down and allowed:
-				motion.set_gyro_pose_enabled(not _gyro_pose_on())
-				_show_control_status("Pose: " + ("Gyro (experimental)" if _gyro_pose_on() else "Native"))
-			pose_source_toggle_down = true
+			if not recenter_mode_down and allowed: _cycle_recenter_direction()
+			recenter_mode_down = true
 		if allowed: get_viewport().set_input_as_handled()
 		return
 	if event.is_action("switch_control_mode"):
@@ -573,17 +591,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	for side: String in ["left","right"]:
-		if event.is_action_pressed("switch_"+side+"_sheath"):
-			var saber: LightSaber = game.left_saber if side == "left" else game.right_saber
-			if not game.song_player.playing and not saber._anim.is_playing():
-				if saber.is_extended(): saber._hide()
-				else: saber._show()
-			get_viewport().set_input_as_handled()
-			return
-		if event.is_action_pressed("switch_"+side+"_recenter"):
-			var result: Dictionary = motion.request_recenter(side)
-			if side in result.get("completed",[]): cut_feedback(side.to_upper()+" RECENTERED",0,true)
-			else: cut_feedback(side.to_upper()+": "+str(result.get("blocked",{}).get(side,"NOT READY")),0,false)
+		var action := "switch_"+side+"_recenter"
+		if event.is_action(action):
+			var pressed := Input.is_action_pressed(action)
+			if pressed and not recenter_pressed[side]:
+				var result: Dictionary = motion.request_recenter(side)
+				if side in result.get("completed",[]): cut_feedback(side.to_upper()+" RECENTERED",0,true)
+				else: cut_feedback(side.to_upper()+": "+str(result.get("blocked",{}).get(side,"NOT READY")),0,false)
+			recenter_pressed[side] = pressed
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("switch_diagnostics"):
@@ -593,10 +608,7 @@ func _input(event: InputEvent) -> void:
 		_cancel()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept"):
-		if game.gamestate == game.gamestate_mapcomplete:
-			if can_start(): game._restart_button()
-			get_viewport().set_input_as_handled()
-		elif game.gamestate == game.gamestate_mapselection and not game.map_source_dialogs.visible and not lan_panel.visible:
+		if game.gamestate == game.gamestate_mapselection and not game.map_source_dialogs.visible and not lan_panel.visible:
 			var focused := get_viewport().gui_get_focus_owner()
 			if focused == game.menu.songs_menu:
 				game.menu.diff_menu.grab_focus()
@@ -759,6 +771,31 @@ func _can_toggle_control_mode() -> bool:
 
 func _gyro_pose_on() -> bool:
 	return motion.has_method("set_gyro_pose_enabled") and motion.gyro_pose_enabled
+
+func _recenter_direction_name() -> String:
+	return {"diagonal":"Diagonal","up":"Up","forward":"Forward","down":"Down"}[recenter_direction]
+
+func _recentered_orientation(relative: Basis, saber: LightSaber) -> Basis:
+	if recenter_direction == "diagonal": return relative
+	var target: Vector3 = {"up":Vector3.UP,"forward":Vector3.FORWARD,"down":Vector3.DOWN}[recenter_direction]
+	# Correct the actual local blade axis, including the original -48.297 degree
+	# saber rotation and user trim. Apply measured relative motion in the same
+	# world axes; changing the neutral never invents a cut or replays samples.
+	var local_blade := saber.transform.basis.y.normalized()
+	return relative * Basis(Quaternion(local_blade,target))
+
+func _cycle_recenter_direction() -> void:
+	recenter_direction = RECENTER_DIRECTIONS[(RECENTER_DIRECTIONS.find(recenter_direction)+1)%RECENTER_DIRECTIONS.size()]
+	motion.request_recenter()
+	virtual_arm.reset(); shoulder_compensation.reset(); accel_height_assist.reset()
+	rotation_history.clear()
+	ready_frames = {"left":0,"right":0}
+	revisions = {"left":-1,"right":-1}
+	for saber in [game.left_saber,game.right_saber]:
+		saber.set_swingcast_enabled(false)
+		saber.controller.set_meta("switch_pose_valid", false)
+		saber.controller.set_meta("switch_input_motion", false)
+	_show_control_status("Center: " + _recenter_direction_name())
 
 func _select_control_mode(mode: String) -> void:
 	if mode not in ["shoulder","dynamic","accel"]: return

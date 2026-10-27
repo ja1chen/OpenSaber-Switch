@@ -33,6 +33,7 @@ func _run() -> void:
 		"color_left":"left_saber_col", "color_right":"right_saber_col",
 		"saber_tail":"saber_tail_control", "glare":"glare_control",
 		"show_debug_info":"show_debug_control", "bombs_enabled":"bombs_enabled_control",
+		"hide_center_walls":"hide_center_walls_control",
 		"events":"d_background", "saber_visual":"saber_control", "ui_volume":"ui_volume_slider",
 		"left_saber_offset_pos":"left_saber_posx_control", "left_saber_offset_rot":"left_saber_rotx_control",
 		"right_saber_offset_pos":"right_saber_posx_control", "right_saber_offset_rot":"right_saber_rotx_control",
@@ -50,6 +51,7 @@ func _run() -> void:
 	var changed := {
 		"thickness":1.2,"cube_cuts_falloff":false,"color_left":Color(0.2,0.7,0.4),"color_right":Color(0.6,0.3,0.8),
 		"saber_tail":false,"glare":false,"show_debug_info":true,"bombs_enabled":false,"events":false,"saber_visual":0,
+		"hide_center_walls":false,
 		"ui_volume":5.0,"left_saber_offset_pos":Vector3(0.1,0.02,0.03),"left_saber_offset_rot":Vector3(2,3,4),
 		"right_saber_offset_pos":Vector3(-0.1,0.04,0.05),"right_saber_offset_rot":Vector3(-2,-3,-4),
 		"disable_map_color":true,"player_height_offset":0.12,"audio_master":0.6,"audio_music":0.5,"audio_sfx":0.4,

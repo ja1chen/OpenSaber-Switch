@@ -2,6 +2,26 @@ extends RefCounted
 ## Read bounded image headers before allocation. This is not a decoder or proof
 ## of image validity: Godot still validates the complete image after this gate.
 const MAX_BYTES := 4 * 1024 * 1024
+static func format_from_bytes(bytes: PackedByteArray) -> String:
+	for extension in ["png","jpg","webp","bmp"]:
+		if allows(bytes,extension): return extension
+	return ""
+
+static func decode(bytes: PackedByteArray) -> Image:
+	var format := format_from_bytes(bytes)
+	if format.is_empty(): return null
+	var image := Image.new()
+	var error := ERR_INVALID_DATA
+	match format:
+		"png": error = image.load_png_from_buffer(bytes)
+		"jpg": error = image.load_jpg_from_buffer(bytes)
+		"webp": error = image.load_webp_from_buffer(bytes)
+		"bmp": error = image.load_bmp_from_buffer(bytes)
+	if error != OK or image.is_empty() or not _dimensions(image.get_width(),image.get_height()): return null
+	if maxi(image.get_width(),image.get_height()) > 512:
+		var ratio := 512.0/maxi(image.get_width(),image.get_height())
+		image.resize(maxi(1,roundi(image.get_width()*ratio)),maxi(1,roundi(image.get_height()*ratio)))
+	return image
 static func _dimensions(width: int, height: int) -> bool:
 	return width > 0 and height > 0 and width <= 4096 and height <= 4096 and width * height <= 8388608
 static func _be32(b: PackedByteArray, p: int) -> int:
