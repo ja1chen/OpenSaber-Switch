@@ -6,7 +6,12 @@ func _initialize(): call_deferred("run")
 func check(label, passed, detail = {}):
  print("CHECK ", JSON.stringify({"name":label,"passed":passed,"detail":detail}))
  if not passed: failures += 1
-func wait_seconds(seconds): await create_timer(seconds, true, false, true).timeout
+func wait_seconds(seconds):
+ # The effect expires against wall time. A headless startup timer can advance
+ # from an initial engine delta before the same wall time has actually elapsed.
+ var deadline := Time.get_ticks_usec() + int(seconds * 1000000.0)
+ while Time.get_ticks_usec() < deadline:
+  await process_frame
 func state(): return {"visible":p.visible,"emitting":p.c1.emitting,"can_process":p.c1.can_process()}
 func expired(): return not p.visible and not p.c1.emitting
 func run():

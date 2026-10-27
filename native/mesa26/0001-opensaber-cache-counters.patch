@@ -1,0 +1,52 @@
+OpenSaber read-only NVC0 cache counters; no cache format or codegen changes.
+
+--- a/src/gallium/drivers/nouveau/nvc0/nvc0_program.c
++++ b/src/gallium/drivers/nouveau/nvc0/nvc0_program.c
+@@ -27,6 +27,19 @@
+ #include "compiler/nir/nir.h"
+ #include "compiler/nir/nir_builder.h"
+ #include "util/blob.h"
++#include "util/os_time.h"
++
++/* OpenSaber diagnostics only: do not change Mesa cache keys or serialization. */
++static uint64_t opensaber_stats[6];
++uint64_t opensaber_mesa26_stat(unsigned i);
++uint64_t opensaber_mesa26_stat(unsigned i)
++{
++   return i < 6 ? __atomic_load_n(&opensaber_stats[i], __ATOMIC_RELAXED) : 0;
++}
++static void opensaber_stat_add(unsigned i, uint64_t value)
++{
++   __atomic_fetch_add(&opensaber_stats[i], value, __ATOMIC_RELAXED);
++}
+ 
+ #include "nvc0/nvc0_context.h"
+ 
+@@ -576,6 +589,9 @@
+                        struct disk_cache *disk_shader_cache,
+                        struct util_debug_callback *debug)
+ {
++   const bool so = prog->stream_output.num_outputs != 0;
++   opensaber_stat_add(0, 1);
++   if (so) opensaber_stat_add(3, 1);
+    struct blob blob;
+    size_t cache_size;
+    struct nv50_ir_prog_info *info;
+@@ -653,9 +669,17 @@
+          debug_printf("WARNING: Couldn't serialize input shaders");
+       }
+    }
++   if (shader_loaded) {
++      opensaber_stat_add(1, 1);
++      if (so) opensaber_stat_add(4, 1);
++   }
+    if (!shader_loaded) {
+       cache_size = 0;
++      const uint64_t started = os_time_get_nano();
+       ret = nv50_ir_generate_code(info, &info_out);
++      const uint64_t elapsed = os_time_get_nano() - started;
++      opensaber_stat_add(2, elapsed);
++      if (so) opensaber_stat_add(5, elapsed);
+       if (ret) {
+          NOUVEAU_ERR("shader translation failed: %i\n", ret);
+          goto out;

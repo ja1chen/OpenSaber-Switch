@@ -1,5 +1,6 @@
 #ifdef NX_ENABLED
 #include "platform/nx/nx_runtime_diagnostics.h"
+#include "platform/nx/nx_program_cache_bounds.h"
 #endif
 /**************************************************************************/
 /*  shader_gles3.cpp                                                      */
@@ -140,6 +141,10 @@ void ShaderGLES3::_setup(const char *p_vertex_code, const char *p_fragment_code,
 	tohash.append("[Fragment]");
 	tohash.append(p_fragment_code ? String::utf8(p_fragment_code) : "");
 
+#ifdef NX_MESA_BUILD_ID
+	tohash.append("[nx_mesa_build]");
+	tohash.append(NX_MESA_BUILD_ID);
+#endif
 	tohash.append("[gl_implementation]");
 	const String &vendor = String::utf8((const char *)glGetString(GL_VENDOR));
 	tohash.append(vendor.is_empty() ? "unknown" : vendor);
@@ -587,6 +592,9 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
 		return false;
 	}
 
+#ifdef NX_ENABLED
+	if (!nx_program_cache_bounds(f.ptr(), variant_count)) { return false; }
+#endif
 	char header[5] = {};
 	f->get_buffer((uint8_t *)header, 4);
 	ERR_FAIL_COND_V(header != String(shader_file_header), false);
@@ -600,11 +608,21 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
 	ERR_FAIL_COND_V_MSG(cache_variant_count != variant_count, false, "shader cache variant count mismatch, expected " + itos(variant_count) + " got " + itos(cache_variant_count)); //should not happen but check
 
 	LocalVector<AHashMap<uint64_t, Version::Specialization>> variants;
+	LocalVector<GLuint> loaded_programs;
+	bool keep_programs = false;
+	struct CacheProgramGuard {
+		LocalVector<GLuint> &ids;
+		bool &keep;
+		~CacheProgramGuard() {
+			if (!keep) { for (GLuint id : ids) { glDeleteProgram(id); } }
+		}
+	} program_guard{loaded_programs, keep_programs};
 	for (int i = 0; i < cache_variant_count; i++) {
 		uint32_t cache_specialization_count = f->get_32();
 		AHashMap<uint64_t, Version::Specialization> variant;
 		for (uint32_t j = 0; j < cache_specialization_count; j++) {
 			uint64_t specialization_key = f->get_64();
+			if (variant.has(specialization_key)) { return false; }
 			uint32_t variant_size = f->get_32();
 			if (variant_size == 0) {
 				continue;
@@ -620,6 +638,7 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
 			Version::Specialization specialization;
 
 			specialization.id = glCreateProgram();
+			loaded_programs.push_back(specialization.id);
 			if (feedback_count) {
 				Vector<const char *> feedback;
 				for (int feedback_index = 0; feedback_index < feedback_count; feedback_index++) {
@@ -634,10 +653,16 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
 				}
 			}
 			glProgramBinary(specialization.id, variant_format, variant_bytes.ptr(), variant_bytes.size());
+#ifdef NX_ENABLED
+			nx_diagnostics.binary_loads.fetch_add(1, std::memory_order_relaxed);
+#endif
 
 			GLint link_status = 0;
 			glGetProgramiv(specialization.id, GL_LINK_STATUS, &link_status);
 			if (link_status != GL_TRUE) {
+#ifdef NX_ENABLED
+				nx_diagnostics.binary_failures.fetch_add(1, std::memory_order_relaxed);
+#endif
 				WARN_PRINT_ONCE("Failed to load cached shader, recompiling.");
 				return false;
 			}
@@ -651,6 +676,7 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
 		variants.push_back(std::move(variant));
 	}
 	p_version->variants = variants;
+	keep_programs = true;
 
 	return true;
 #endif // WEB_ENABLED
@@ -736,7 +762,12 @@ void ShaderGLES3::_initialize_version(Version *p_version) {
 	p_version->variants.reserve(variant_count);
 	// No binary format means no useful persistent cache. Do not eagerly compile
 	// every unused variant just to write empty GLSC records. Normal bind is lazy.
-	if (program_binary_formats() <= 0) {
+	bool compile_all_variants = program_binary_formats() > 0;
+#ifdef NX_ENABLED
+	// Persist only the specializations actually requested by draws on NX.
+	compile_all_variants = false;
+#endif
+	if (!compile_all_variants) {
 		for (int i = 0; i < variant_count; i++) {
 			p_version->variants.push_back(AHashMap<uint64_t, Version::Specialization>());
 		}

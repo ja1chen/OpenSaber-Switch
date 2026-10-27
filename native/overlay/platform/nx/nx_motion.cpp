@@ -310,6 +310,15 @@ Dictionary NXMotion::get_audio_status() const {
 
 Dictionary NXMotion::get_render_status() const {
 	Dictionary d;
+#ifdef NX_MESA_BUILD_ID
+	const char *names[] = {"mesa_nvc0_translates", "mesa_nvc0_cache_hits", "mesa_nvc0_compile_us", "mesa_nvc0_so_calls", "mesa_nvc0_so_cache_hits", "mesa_nvc0_so_compile_us"};
+	for (unsigned i = 0; i < 6; ++i) {
+		const uint64_t value = opensaber_mesa26_stat(i);
+		d[names[i]] = (int64_t)((i == 2 || i == 5) ? value / 1000 : value);
+	}
+#endif
+	d["binary_loads"] = (int64_t)nx_diagnostics.binary_loads.load();
+	d["binary_failures"] = (int64_t)nx_diagnostics.binary_failures.load();
 	d["vertex_count"] = (int64_t)nx_diagnostics.vertex.count.load();
 	d["fragment_count"] = (int64_t)nx_diagnostics.fragment.count.load();
 	d["link_count"] = (int64_t)nx_diagnostics.link.count.load();

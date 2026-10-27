@@ -80,6 +80,13 @@ static void nx_services_init() {
 	nxlinkStdio();
 #endif
 
+#ifdef NX_MESA_BUILD_ID
+	// App-private caches and explicit native backend; no console configuration.
+	setenv("MESA_SWITCH_GL_DRIVER", "nvc0", 1);
+	setenv("MESA_SHADER_CACHE_DIR", "sdmc:/switch/OpenSaber/Cache/mesa26", 1);
+	setenv("MESA_SHADER_CACHE_MAX_SIZE", "128M", 1);
+	printf("NX_MESA26_BUILD=%s backend=nvc0 cache=sdmc:/switch/OpenSaber/Cache/mesa26\n", NX_MESA_BUILD_ID);
+#endif
 	nx_print_environment();
 
 	nx_boot_mark("ROMFS_INIT_BEGIN");
