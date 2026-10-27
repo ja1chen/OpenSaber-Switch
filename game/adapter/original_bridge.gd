@@ -39,6 +39,7 @@ var recenter_direction := "diagonal"
 var recenter_pressed := {"left":false,"right":false}
 const RECENTER_DIRECTIONS := ["diagonal","up","forward","down"]
 var tv_style = preload("res://switch_adapter/tv_style.gd").new()
+var home_browser = preload("res://switch_adapter/home_browser.gd").new()
 var result_actions := HBoxContainer.new()
 var result_repeat := Button.new()
 var result_menu := Button.new()
@@ -110,6 +111,7 @@ func _ready() -> void:
 	add_child(motion)
 	motion.set_gyro_pose_enabled(true)
 	add_child(tv_style)
+	add_child(home_browser)
 	layer.hide()
 	add_child(layer)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -258,8 +260,8 @@ func _finish_setup() -> void:
 	result_material.set_shader_parameter("background_color",tv_style.BACKGROUND)
 	result_material.set_shader_parameter("border_color",tv_style.BORDER)
 	result_mesh.material_override = result_material
-	menu_controls = [game.menu.songs_menu,game.menu.diff_menu,game.menu.get_node("Play_Button"),game.menu.get_node("Settings_Button"),game.menu.playlist_selector,game.menu.get_node("LoadPlaylists_Button"),game.menu.get_node("Exit_Button"),game.menu.get_node("Search_Button"),game.menu.delete_button,catalog_button]
-	menu_controls.append(upload_button)
+	home_browser.configure(self)
+	menu_controls = home_browser.controls()
 	result_actions.name = "ResultActions"
 	result_actions.position = Vector2(360,548)
 	result_actions.size = Vector2(560,56)
@@ -558,6 +560,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if game._map_start_in_progress:
 		if event.is_action_pressed("ui_cancel"): game._render_preparation.cancel()
+		get_viewport().set_input_as_handled()
+		return
+	if home_browser.handle_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action("switch_recenter_direction"):

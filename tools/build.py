@@ -28,6 +28,8 @@ def verify_test_result(name, text):
     markers["motion_history"]="MOTION_HISTORY_RESULT"
     markers["center_walls"]="CENTER_WALLS_RESULT"
     markers["presentation_controls"]="PRESENTATION_CONTROLS_RESULT"
+    markers["home_browser"]="HOME_BROWSER_RESULT"
+    markers["recent_played"]="RECENT_PLAYED_RESULT"
     markers["render_preparation"]="RENDER_PREPARATION_RESULT"
     markers["stage_lighting"]="STAGE_LIGHTING_RESULT"
     markers["menu_preview"]="MENU_PREVIEW_RESULT"
@@ -46,7 +48,7 @@ def verify_test_result(name, text):
     result=json.loads(lines[0])
     v.require(not result.get("failures"),"Test assertion failures: "+name)
     if name=="dependency_delta":
-        v.require(len(result.get("scripts_loaded",[]))==25,"Incomplete dependency delta check")
+        v.require(len(result.get("scripts_loaded",[]))==26,"Incomplete dependency delta check")
     else:
         v.require(result.get("checks",0)>0,"No checks executed: "+name)
     return result
@@ -183,7 +185,7 @@ def main():
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
         out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)
-        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("motion_history",[]),("center_walls",[]),("presentation_controls",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[]),("stage_colors",[])]
+        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("motion_history",[]),("center_walls",[]),("presentation_controls",[]),("home_browser",[]),("recent_played",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[]),("stage_colors",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:

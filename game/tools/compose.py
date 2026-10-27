@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.28-ui1'
+GAME_VERSION='0.3.31-recent1'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -229,6 +229,45 @@ func _play_selected_song_preview() -> void:
  s=s.replace('\tsong_preview.stop()\n\t_load_map_and_start','\tif _currently_selected_songlist_ref.is_empty(): return\n\tif Engine.has_singleton("NXMotion") and not get_tree().get_first_node_in_group("switch_feedback").can_start(): return\n\tsong_preview.stop()\n\t_load_map_and_start')
  return s
 edit('game/BeepSaberMainMenu.gd',menu)
+# Last-play metadata is additive to the legacy per-difficulty count records.
+def recent_play_history(s):
+ s=sub(s,'\tfor count in key_dict.values():\n\t\ttotal += count','\tfor rank in key_dict:\n\t\tif str(rank).is_valid_int(): total += int(key_dict[rank])')
+ s += """
+# Record accepted starts, including songs later abandoned; completion counts stay unchanged.
+func mark_played(map_info: MapInfo) -> void:
+\tvar song_key := map_info.get_key()
+\tvar entry := Utils.get_dict(_pc_table, song_key, {})
+\t_pc_table[song_key] = entry
+\tentry["_last_played"] = Time.get_unix_time_from_system()
+\tsave_table()
+
+func get_last_played(map_info: MapInfo) -> float:
+\tvar entry := Utils.get_dict(_pc_table, map_info.get_key(), {})
+\tvar value: Variant = entry.get("_last_played", 0.0)
+\tif (value is float or value is int) and is_finite(float(value)):
+\t\treturn maxf(0.0, float(value))
+\treturn 0.0
+"""
+ return s
+edit('game/scripts/PlayCountTable.gd',recent_play_history)
+edit('game/BeepSaber_Game.gd',lambda s:sub(s,'\tsong_player.play(0.0)','\tsong_player.play(0.0)\n\tPlayCount.mark_played(info)'))
+def recent_play_menu(s):
+ s=sub(s,'\tMostPlayed\n','\tMostPlayed,\n\tRecentlyPlayed\n')
+ s=sub(s,'\tplaylist_selector.add_item("Most Played")','\tplaylist_selector.add_item("Most Played")\n\tplaylist_selector.add_item("Recently Played")')
+ s=sub(s,'\t\tPlaylistOptions.AllSongs:',"""\t\tPlaylistOptions.RecentlyPlayed:
+\t\t\tvar recent: Array[MapInfo] = _all_songs.duplicate()
+\t\t\t# Stable sort leaves ties/never-played songs in normal library order.
+\t\t\tvar indexed: Array = []
+\t\t\tfor i in recent.size():
+\t\t\t\tindexed.append({"song": recent[i], "time": PlayCount.get_last_played(recent[i]), "index": i})
+\t\t\tindexed.sort_custom(func(a, b): return a.time > b.time if a.time != b.time else a.index < b.index)
+\t\t\tfor i in indexed.size(): recent[i] = indexed[i].song
+\t\t\t_set_cur_playlist(recent)
+\t\tPlaylistOptions.AllSongs:""")
+ return s
+edit('game/BeepSaberMainMenu.gd',recent_play_menu)
+edit('game/scripts/GameState/MapSelection.gd',lambda s:sub(s,'\tgame.main_menu._show()','\tgame.main_menu._show()\n\tif game.menu.is_node_ready() and game.menu.playlist_selector.get_selected_id() == game.menu.PlaylistOptions.RecentlyPlayed:\n\t\tgame.menu.refresh_playlist()'))
+
 edit('game/BeepSaberMainMenu.gd',lambda s:sub(s,'func _discover_all_songs(seek_path: String) -> void:\n','func _discover_all_songs(seek_path: String) -> void:\n\tvar before := _all_songs.size()\n') .replace('\nfunc _set_cur_playlist(songs:', '\n\tprint("SONG_LIBRARY ", JSON.stringify({"source":seek_path,"accepted":_all_songs.size()-before,"total":_all_songs.size()}))\n\nfunc _set_cur_playlist(songs:'))
 
 # ConfigFile.load merges into a reused object; clear before loading saved state.
