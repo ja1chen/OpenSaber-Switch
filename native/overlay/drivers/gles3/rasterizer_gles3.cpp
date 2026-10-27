@@ -43,6 +43,7 @@
 #include "servers/rendering/rendering_server_types.h"
 
 #ifdef NX_ENABLED
+#include "platform/nx/nx_runtime_diagnostics.h"
 #include "platform/nx/nx_boot_log.h"
 #include <stdio.h>
 #endif
@@ -128,6 +129,11 @@ void RasterizerGLES3::end_frame(bool p_swap_buffers) {
 
 void RasterizerGLES3::gl_end_frame(bool p_swap_buffers) {
 	if (p_swap_buffers) {
+#ifdef NX_ENABLED
+		const uint64_t polled = nx_diagnostics.last_motion_tick.load(std::memory_order_relaxed);
+		if (polled) nx_diagnostics.poll_to_swap.record(armGetSystemTick() - polled);
+		NXTimedScope nx_swap_scope(nx_diagnostics.swap);
+#endif
 		DisplayServer::get_singleton()->swap_buffers();
 	} else {
 		glFinish();

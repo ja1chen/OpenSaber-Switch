@@ -3,6 +3,7 @@
 #ifndef NX_MOTION_CORE_H
 #define NX_MOTION_CORE_H
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +13,7 @@ namespace NXMotionCore {
 constexpr uint64_t STALE_AFTER_MS = 500;
 constexpr uint64_t RETRY_AFTER_MS = 2000;
 constexpr uint64_t DIAGNOSTICS_AFTER_MS = 1000;
+constexpr size_t HISTORY_CAPACITY = 17; // libnx 4.12.0 HidNpadSixAxisSensorLifo.
 constexpr int NPAD_COUNT = 9;
 constexpr int NPAD_IDS[NPAD_COUNT] = { 0, 1, 2, 3, 4, 5, 6, 7, 32 };
 
@@ -113,7 +115,7 @@ public:
 	virtual uint32_t get_handles(int p_npad_id, Style p_style, uint32_t *r_handles, int p_count) = 0;
 	virtual uint32_t start(uint32_t p_handle) = 0;
 	virtual uint32_t stop(uint32_t p_handle) = 0;
-	virtual size_t read(uint32_t p_handle, Sample &r_sample) = 0;
+	virtual size_t read(uint32_t p_handle, Sample *r_samples, size_t p_capacity) = 0;
 	virtual Diagnostics diagnostics(uint32_t) { return Diagnostics(); }
 };
 
@@ -130,12 +132,17 @@ struct Sensor {
 	int64_t start_result = -1;
 	uint64_t last_start_attempt_ms = 0;
 	bool have_sequence = false;
+	bool have_cursor = false;
+	uint64_t cursor = 0;
 	uint64_t sampling_number = 0;
 	bool accepted = false;
 	bool ever_accepted = false;
 	uint64_t last_accepted_ms = 0;
 	uint64_t accepted_samples = 0;
 	size_t read_count = 0;
+	Sample history[HISTORY_CAPACITY]; // New, validated samples in ascending order.
+	size_t history_count = 0;
+	uint64_t received_samples = 0, duplicate_samples = 0, missing_samples = 0, invalid_samples = 0;
 	bool new_sample = false;
 	Fault fault = Fault::NONE;
 	Sample sample;
@@ -227,6 +234,7 @@ class Manager {
 		p_sensor.last_accepted_ms = 0;
 		p_sensor.accepted_samples = 0;
 		p_sensor.sample = Sample();
+		p_sensor.history_count = 0;
 		p_sensor.diagnostic = Diagnostics();
 		p_sensor.diagnostics_attempted = false;
 	}
@@ -234,6 +242,7 @@ class Manager {
 	void poll_sensor(Sensor &p_sensor) {
 		p_sensor.new_sample = false;
 		p_sensor.read_count = 0;
+		p_sensor.history_count = 0;
 		if (!p_sensor.connected || !p_sensor.handle_valid) return;
 		if (!p_sensor.started && (p_sensor.start_result < 0 || now_ms - p_sensor.last_start_attempt_ms >= RETRY_AFTER_MS)) {
 			p_sensor.last_start_attempt_ms = now_ms;
@@ -241,53 +250,59 @@ class Manager {
 			p_sensor.started = p_sensor.start_result == 0;
 		}
 		if (!p_sensor.started) return;
-		Sample latest;
-		p_sensor.read_count = driver.read(p_sensor.handle, latest);
-		if (p_sensor.read_count != 0) {
+		Sample batch[HISTORY_CAPACITY];
+		p_sensor.read_count = std::min(driver.read(p_sensor.handle, batch, HISTORY_CAPACITY), HISTORY_CAPACITY);
+		p_sensor.received_samples += p_sensor.read_count;
+		// libnx returns newest first. Sort the bounded buffer to make ordering
+		// explicit and host-testable; never integrate a repeated ring entry.
+		std::sort(batch, batch + p_sensor.read_count, [](const Sample &a, const Sample &b) { return a.sampling_number < b.sampling_number; });
+		if (p_sensor.read_count && p_sensor.have_cursor && batch[p_sensor.read_count - 1].sampling_number < p_sensor.cursor) {
+			clear_readings(p_sensor);
+			p_sensor.have_cursor = false;
+			p_sensor.generation = ++generation;
+		}
+		for (size_t i = 0; i < p_sensor.read_count; ++i) {
+			const Sample &latest = batch[i];
+			if (p_sensor.have_cursor && latest.sampling_number <= p_sensor.cursor) {
+				++p_sensor.duplicate_samples;
+				continue;
+			}
+			p_sensor.cursor = latest.sampling_number;
+			p_sensor.have_cursor = true;
 			p_sensor.raw_finite = finite_sample(latest);
 			p_sensor.raw_direction_valid = valid_direction(latest);
 			p_sensor.raw_zero_signal = p_sensor.raw_finite && zero_motion_signal(latest);
 			p_sensor.raw_attributes = latest.attributes;
 			p_sensor.raw_delta_time = latest.delta_time;
-			if (!latest.connected) {
-				if (p_sensor.fault != Fault::SENSOR_DISCONNECTED) {
+			const Fault fault = !latest.connected ? Fault::SENSOR_DISCONNECTED :
+				(!p_sensor.raw_finite || !p_sensor.raw_direction_valid ? Fault::INVALID_DATA :
+				(p_sensor.raw_zero_signal ? Fault::ZERO_SIGNAL : Fault::NONE));
+			if (fault != Fault::NONE) {
+				++p_sensor.invalid_samples;
+				if (p_sensor.fault != fault) {
 					clear_readings(p_sensor);
 					p_sensor.generation = ++generation;
 				}
-				p_sensor.fault = Fault::SENSOR_DISCONNECTED;
-			} else if (!finite_sample(latest) || !valid_direction(latest)) {
-				if (p_sensor.fault != Fault::INVALID_DATA) {
-					clear_readings(p_sensor);
-					p_sensor.generation = ++generation;
-				}
-				p_sensor.fault = Fault::INVALID_DATA;
-			} else if (p_sensor.raw_zero_signal) {
-				if (p_sensor.fault != Fault::ZERO_SIGNAL) {
-					clear_readings(p_sensor);
-					p_sensor.generation = ++generation;
-				}
-				p_sensor.fault = Fault::ZERO_SIGNAL;
-			} else {
-				p_sensor.fault = Fault::NONE;
-				// A regressed/wrapped counter starts a new generation. It cannot
-				// refresh a preceding sample or retain a demo's recenter/bias.
-				if (p_sensor.have_sequence && latest.sampling_number < p_sensor.sampling_number) {
-					clear_readings(p_sensor);
-					p_sensor.generation = ++generation;
-				}
-				if (!p_sensor.have_sequence) {
-					p_sensor.have_sequence = true;
-					p_sensor.sampling_number = latest.sampling_number;
-				} else if (latest.sampling_number > p_sensor.sampling_number) {
-					p_sensor.sampling_number = latest.sampling_number;
-					p_sensor.sample = latest;
-					p_sensor.accepted = true;
-					p_sensor.ever_accepted = true;
-					p_sensor.last_accepted_ms = now_ms;
-					++p_sensor.accepted_samples;
-					p_sensor.new_sample = true;
-				}
+				p_sensor.fault = fault;
+				p_sensor.new_sample = false;
+				continue;
 			}
+			p_sensor.fault = Fault::NONE;
+			if (!p_sensor.have_sequence) {
+				// Preserve the lifecycle contract: require a progressing counter.
+				p_sensor.have_sequence = true;
+				p_sensor.sampling_number = latest.sampling_number;
+				continue;
+			}
+			p_sensor.missing_samples += latest.sampling_number - p_sensor.sampling_number - 1;
+			p_sensor.sampling_number = latest.sampling_number;
+			p_sensor.sample = latest;
+			p_sensor.accepted = true;
+			p_sensor.ever_accepted = true;
+			p_sensor.last_accepted_ms = now_ms;
+			++p_sensor.accepted_samples;
+			p_sensor.new_sample = true;
+			p_sensor.history[p_sensor.history_count++] = latest;
 		}
 		if (!p_sensor.diagnostics_attempted || now_ms - p_sensor.last_diagnostics_ms >= DIAGNOSTICS_AFTER_MS) {
 			p_sensor.diagnostic = driver.diagnostics(p_sensor.handle);

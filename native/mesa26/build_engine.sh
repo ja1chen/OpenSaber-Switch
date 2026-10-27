@@ -8,7 +8,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 : "${NX_MESA26_OUT:?Set new native return directory}"
 if [ -e "$NX_MESA26_OUT" ]; then echo 'Native return output already exists' >&2; exit 1; fi
 mkdir -p "$NX_MESA26_OUT"
-export PATH="/opt/saber-python/bin:$PATH"
+export PATH="/opt/saber-python/bin:${DEVKITPRO:?Set pinned DEVKITPRO}/tools/bin:$DEVKITPRO/devkitA64/bin:$PATH"
 python3 - "$ROOT" "$NX_ENGINE_DIR" <<'PY'
 import hashlib,json,sys
 from pathlib import Path

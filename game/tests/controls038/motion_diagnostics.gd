@@ -18,6 +18,7 @@ class TestMotion:
 	func _read_backend_snapshot() -> Dictionary: return fixture
 	func _now_ms() -> int: return clock_ms
 	func _ready() -> void:
+		start_detailed_motion_capture(120000)
 		super._ready()
 		set_process(false)
 		set_physics_process(false)
@@ -81,6 +82,16 @@ func numbers_close(actual: Variant, expected: Array) -> bool:
 	return true
 
 func run() -> void:
+	var off := Diagnostics.new()
+	off.capture(0,{"left":{"large":"x".repeat(5000)}})
+	off.event(0,"disabled")
+	check(not off.sample_due(0,true) and off._count==0 and off._bytes==0,"default-off detailed capture skips serialization and buffering")
+	off.begin_capture(0,1000)
+	off.capture(50,{})
+	check(off._count==1 and off.enabled,"explicit bounded capture records")
+	off.capture(1000,{})
+	off.event(1001,"expired")
+	check(not off.enabled and off._count==1,"capture expiry prevents samples and events")
 	var motion := TestMotion.new()
 	motion.fixture=snapshot(1)
 	root.add_child(motion)
@@ -156,7 +167,8 @@ func run() -> void:
 	for i in range(6,3006): feed(motion,i,tilt,50)
 	check(motion._diagnostics._count==count_before,"paused polling does not evict gameplay evidence")
 	check(FileAccess.get_file_as_string(latest)==first_text,"paused polling performs no periodic writes")
-	# A late pause/menu event also must not age out the preserved gameplay window.
+	# A renewed capture can add a pause marker without evicting the saved window.
+	motion.start_detailed_motion_capture()
 	motion._diagnostics.event(motion.clock_ms,"PAUSED_MARKER")
 	check(motion._diagnostics._count==count_before+1,"paused event retains the pre-pause window")
 	motion.save_motion_diagnostics("second_capture")
@@ -179,6 +191,7 @@ func run() -> void:
 	latest_text=FileAccess.get_file_as_string(latest)
 	# A truncated backend write must not replace a prior complete capture.
 	var interrupted := InterruptedWrite.new()
+	interrupted.enabled=true
 	interrupted.event(100,"INTERRUPTED_WRITE_FIXTURE")
 	var short_result: Dictionary = interrupted.save("short_write")
 	check(not short_result.ok and short_result.stage=="verify","readback catches an incomplete write even without a backend error")
@@ -192,9 +205,11 @@ func run() -> void:
 	check(FileAccess.get_file_as_string(previous)==latest_text and not FileAccess.file_exists(pending),"only a verified retry rotates and publishes")
 	# Exercise bounded memory, time window and export size independently.
 	var bounded = Diagnostics.new()
+	bounded.enabled=true
 	for i in range(Diagnostics.MAX_ROWS+20): bounded.event(i,"row")
 	check(bounded._count==Diagnostics.MAX_ROWS and bounded._dropped==20,"row cap evicts oldest records")
 	bounded=Diagnostics.new()
+	bounded.enabled=true
 	for i in range(1500): bounded.capture(i*50,{"left":{"fixture_payload":"x".repeat(4000)}})
 	check(bounded._bytes<=Diagnostics.MAX_BUFFER_BYTES and bounded._dropped>0,"byte cap bounds memory independently of row count")
 	var cap_result: Dictionary = bounded.save("capacity","user://capacity-test")
@@ -202,6 +217,7 @@ func run() -> void:
 	check(cap_file.get_length()<Diagnostics.MAX_BUFFER_BYTES+4096,"file stays within buffer cap plus small header")
 	cap_file.close()
 	bounded=Diagnostics.new()
+	bounded.enabled=true
 	bounded.capture(0,{})
 	bounded.capture(Diagnostics.WINDOW_MS+1,{})
 	check(bounded._count==1 and bounded._dropped==1,"active recording expires the old time window")
@@ -232,6 +248,7 @@ func run() -> void:
 	game._transition_game_state(game.gamestate_playing)
 	await frames(90 if not screenshot_dir.is_empty() else 2)
 	motion._diagnostics=InterruptedWrite.new()
+	motion.start_detailed_motion_capture()
 	motion.set_diagnostic_context(bridge.control_mode,"playing")
 	feed(motion,3,tilt,50)
 	game._transition_game_state(game.gamestate_paused)

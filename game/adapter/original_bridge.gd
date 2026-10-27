@@ -40,6 +40,7 @@ var virtual_elbow_compensation := true
 var revisions := {"left": -1, "right": -1}
 var last_feedback_msec := 0
 var timing_diagnostics = preload("res://switch_adapter/timing_diagnostics.gd").new()
+var runtime_performance = preload("res://switch_adapter/runtime_performance.gd").new()
 var diagnostic := false
 var frame_count := 0
 var frame_sum := 0.0
@@ -409,6 +410,16 @@ func _process(dt: float) -> void:
 	frame_count += 1
 	frame_sum += wall_dt
 	frame_max = maxf(frame_max,wall_dt)
+	var performance_phase := "playing" if game.gamestate==game.gamestate_playing else ("paused" if game.gamestate==game.gamestate_paused else "menu")
+	if runtime_performance.observe_frame(wall_dt,performance_phase):
+		var native_phases := {}
+		if Engine.has_singleton("NXMotion"):
+			var performance_backend := Engine.get_singleton("NXMotion")
+			if performance_backend.has_method("get_performance_status"): native_phases=performance_backend.get_performance_status()
+		var performance_row: Dictionary = runtime_performance.take(native_phases,motion.take_performance_status())
+		performance_row["mode"]=control_mode
+		performance_row["playing"]=game.gamestate==game.gamestate_playing
+		timing_diagnostics.append(performance_row)
 	timing_diagnostics.poll(game, control_mode, frame_max)
 	diagnostic_time += wall_dt
 	audio_log_elapsed += wall_dt

@@ -73,26 +73,29 @@ public:
 	uint32_t start(uint32_t p_handle) override { return hidStartSixAxisSensor(native_handle(p_handle)); }
 	uint32_t stop(uint32_t p_handle) override { return hidStopSixAxisSensor(native_handle(p_handle)); }
 
-	size_t read(uint32_t p_handle, Sample &r_sample) override {
-		HidSixAxisSensorState state = {};
-		const size_t count = hidGetSixAxisSensorStates(native_handle(p_handle), &state, 1);
-		if (count == 0) return 0;
-		r_sample.sampling_number = state.sampling_number;
-		r_sample.delta_time = state.delta_time;
-		r_sample.attributes = state.attributes;
-		r_sample.connected = (state.attributes & HidSixAxisSensorAttribute_IsConnected) != 0;
-		r_sample.interpolated = (state.attributes & HidSixAxisSensorAttribute_IsInterpolated) != 0;
-		r_sample.acceleration[0] = state.acceleration.x;
-		r_sample.acceleration[1] = state.acceleration.y;
-		r_sample.acceleration[2] = state.acceleration.z;
-		r_sample.angular_velocity[0] = state.angular_velocity.x;
-		r_sample.angular_velocity[1] = state.angular_velocity.y;
-		r_sample.angular_velocity[2] = state.angular_velocity.z;
-		r_sample.angle[0] = state.angle.x;
-		r_sample.angle[1] = state.angle.y;
-		r_sample.angle[2] = state.angle.z;
-		for (int row = 0; row < 3; ++row) {
-			for (int col = 0; col < 3; ++col) r_sample.direction[row * 3 + col] = state.direction.direction[row][col];
+	size_t read(uint32_t p_handle, Sample *r_samples, size_t p_capacity) override {
+		HidSixAxisSensorState states[HISTORY_CAPACITY] = {};
+		const size_t count = hidGetSixAxisSensorStates(native_handle(p_handle), states, std::min(p_capacity, HISTORY_CAPACITY));
+		for (size_t index = 0; index < count; ++index) {
+			const HidSixAxisSensorState &state = states[index];
+			Sample &r_sample = r_samples[index];
+			r_sample.sampling_number = state.sampling_number;
+			r_sample.delta_time = state.delta_time;
+			r_sample.attributes = state.attributes;
+			r_sample.connected = (state.attributes & HidSixAxisSensorAttribute_IsConnected) != 0;
+			r_sample.interpolated = (state.attributes & HidSixAxisSensorAttribute_IsInterpolated) != 0;
+			r_sample.acceleration[0] = state.acceleration.x;
+			r_sample.acceleration[1] = state.acceleration.y;
+			r_sample.acceleration[2] = state.acceleration.z;
+			r_sample.angular_velocity[0] = state.angular_velocity.x;
+			r_sample.angular_velocity[1] = state.angular_velocity.y;
+			r_sample.angular_velocity[2] = state.angular_velocity.z;
+			r_sample.angle[0] = state.angle.x;
+			r_sample.angle[1] = state.angle.y;
+			r_sample.angle[2] = state.angle.z;
+			for (int row = 0; row < 3; ++row) {
+				for (int col = 0; col < 3; ++col) r_sample.direction[row * 3 + col] = state.direction.direction[row][col];
+			}
 		}
 		return count;
 	}
@@ -121,6 +124,7 @@ void NXMotion::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_rumbling", "npad_id", "side", "generation"), &NXMotion::is_rumbling);
  ClassDB::bind_method(D_METHOD("get_audio_status"), &NXMotion::get_audio_status);
 	ClassDB::bind_method(D_METHOD("get_render_status"), &NXMotion::get_render_status);
+	ClassDB::bind_method(D_METHOD("get_performance_status"), &NXMotion::get_performance_status);
 	ClassDB::bind_method(D_METHOD("get_status"), &NXMotion::get_status);
 }
 
@@ -157,7 +161,11 @@ void NXMotion::refresh_environment() {
 
 void NXMotion::process() {
 	const uint64_t now = OS::get_singleton()->get_ticks_msec();
-	if (serviceIsActive(hidGetServiceSession())) manager->update(now);
+	if (serviceIsActive(hidGetServiceSession())) {
+		NXTimedScope scope(nx_diagnostics.motion_read);
+		manager->update(now);
+		nx_diagnostics.last_motion_tick.store(armGetSystemTick(), std::memory_order_relaxed);
+	}
 	haptics->process();
 	if (now - last_environment_ms >= 1000) refresh_environment();
 }
@@ -224,6 +232,28 @@ Dictionary NXMotion::get_status() const {
 			item["new_sample"] = valid && sensor.new_sample;
 			item["read_count"] = static_cast<int64_t>(sensor.read_count);
 			item["accepted_samples"] = static_cast<int64_t>(sensor.accepted_samples);
+			item["received_samples"] = static_cast<int64_t>(sensor.received_samples);
+			item["duplicate_samples"] = static_cast<int64_t>(sensor.duplicate_samples);
+			item["missing_samples"] = static_cast<int64_t>(sensor.missing_samples);
+			item["invalid_samples"] = static_cast<int64_t>(sensor.invalid_samples);
+			item["history_version"] = 1;
+			PackedInt64Array numbers, intervals;
+			PackedVector3Array angles, gyros;
+			PackedFloat32Array directions;
+			const size_t count = valid ? sensor.history_count : 0;
+			numbers.resize(count); intervals.resize(count); angles.resize(count); gyros.resize(count); directions.resize(count * 9);
+			for (size_t n = 0; n < count; ++n) {
+				const Sample &h = sensor.history[n];
+				numbers.set(n, h.sampling_number); intervals.set(n, h.delta_time);
+				angles.set(n, Vector3(h.angle[0], h.angle[1], h.angle[2]));
+				gyros.set(n, Vector3(h.angular_velocity[0], h.angular_velocity[1], h.angular_velocity[2]));
+				for (int entry = 0; entry < 9; ++entry) directions.set(n * 9 + entry, h.direction[entry]);
+			}
+			item["history_numbers"] = numbers;
+			item["history_intervals_native"] = intervals;
+			item["history_angles"] = angles;
+			item["history_gyros"] = gyros;
+			item["history_directions"] = directions;
 			// Never publish a stale cached vector or fabricated orientation as
 			// usable data. Zero arrays are explicitly invalid, not identity.
 			const Sample sample = valid ? sensor.sample : Sample();
@@ -326,4 +356,19 @@ Dictionary NXMotion::get_render_status() const {
 	d["specialization_count"] = (int64_t)nx_diagnostics.specialization.count.load();
 	d["specialization_us"] = (int64_t)nx_ticks_us(nx_diagnostics.specialization.ticks.load());
 	return d;
+}
+
+Dictionary NXMotion::get_performance_status() const {
+	Dictionary result;
+	const char *names[] = {"motion_read", "iteration", "physics", "scripts", "render_sync", "render_draw", "swap", "poll_to_swap_entry"};
+	const NXTimedCounters *counters[] = {&nx_diagnostics.motion_read, &nx_diagnostics.iteration, &nx_diagnostics.physics,
+		&nx_diagnostics.scripts, &nx_diagnostics.render_sync, &nx_diagnostics.render_draw, &nx_diagnostics.swap, &nx_diagnostics.poll_to_swap};
+	for (unsigned i = 0; i < 8; ++i) {
+		Dictionary counter;
+		counter["count"] = (int64_t)counters[i]->count.load(std::memory_order_relaxed);
+		counter["total_us"] = (int64_t)nx_ticks_us(counters[i]->ticks.load(std::memory_order_relaxed));
+		counter["max_us_cumulative"] = (int64_t)nx_ticks_us(counters[i]->maximum.load(std::memory_order_relaxed));
+		result[names[i]] = counter;
+	}
+	return result;
 }

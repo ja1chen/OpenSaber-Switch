@@ -2,7 +2,7 @@ extends Node
 ## NXMotion adapter; validated mapping and experimental relative gyro pose.
 ## L/R manually recenter one hand. Entering/resuming gameplay recenters both.
 ## No synthetic sensor inputs, positional tracking or three-action fitting.
-## Motion diagnostics observe inputs in RAM and save at non-playing boundaries.
+## Detailed motion capture is default-off, opt-in and limited to 120 seconds.
 ## Configure custom_user_dir_name="GodotNXProbe" to reuse v0.4 profiles.
 ## Consumers MUST drop sweep history when side_status(side).revision changes,
 ## or on pose_reset. A newly ready pose starts a new sweep, never joins the old one.
@@ -41,6 +41,12 @@ var _last_polled_frame := -1
 var gyro_pose_enabled := true
 var _pose_tracker = PoseTracker.new()
 var _tracked_poses: Dictionary = {}
+var _perf_polls := 0
+var _perf_total_us := 0
+var _perf_max_us := 0
+var _perf_reused_physics := 0
+var _perf_integrated := {"left":0,"right":0}
+var _perf_gaps := {"left":0,"right":0}
 
 
 func _ready() -> void:
@@ -58,6 +64,7 @@ func _process(_delta: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if _last_polled_frame == Engine.get_process_frames(): _perf_reused_physics+=1
 	_poll_frame()
 
 
@@ -302,6 +309,7 @@ func drain_events() -> Array[String]:
 
 
 func _poll_motion() -> void:
+	var started := Time.get_ticks_usec()
 	if not _initialized or not _pause_reasons.is_empty():
 		return
 	var now: int = _now_ms()
@@ -317,6 +325,38 @@ func _poll_motion() -> void:
 	_collect_events()
 	_publish_discontinuities()
 	_record_motion_snapshot()
+	var elapsed := Time.get_ticks_usec()-started
+	_perf_polls+=1
+	_perf_total_us+=elapsed
+	_perf_max_us=maxi(_perf_max_us,elapsed)
+	for side: String in SIDES:
+		var tracking: Dictionary = _pose_tracker.status(side)
+		_perf_integrated[side]+=int(tracking.get("processed_samples",0))
+		_perf_gaps[side]+=int(tracking.get("history_gaps",0)) if int(tracking.get("processed_samples",0))>0 else 0
+
+
+func start_detailed_motion_capture(duration_ms: int = 60000) -> void:
+	_diagnostics.begin_capture(_now_ms(),duration_ms)
+	_diagnostic_dirty=true
+
+
+func take_performance_status() -> Dictionary:
+	var hands := {}
+	for side: String in SIDES:
+		var sensor: Dictionary = _motion_state.selected(side).get("sample",{})
+		var hand := {"integrated":_perf_integrated[side],"history_resyncs":_perf_gaps[side],
+			"neutral_revision":int(_runtime.status_for(side).get("neutral_revision",0)),
+			"history_version":sensor.get("history_version",0),"generation":sensor.get("generation",0),
+			"sampling_number":sensor.get("sampling_number",0)}
+		for key: String in ["received_samples","accepted_samples","duplicate_samples","missing_samples","invalid_samples"]:
+			hand[key]=sensor.get(key,0)
+		hands[side]=hand
+		_perf_integrated[side]=0
+		_perf_gaps[side]=0
+	var result := {"polls":_perf_polls,"total_us":_perf_total_us,"max_us":_perf_max_us,
+		"reused_physics_callbacks":_perf_reused_physics,"detailed_capture":_diagnostics.capture_active(_now_ms()),"hands":hands}
+	_perf_polls=0;_perf_total_us=0;_perf_max_us=0;_perf_reused_physics=0
+	return result
 
 
 func set_diagnostic_context(mode: String, phase: String) -> void:

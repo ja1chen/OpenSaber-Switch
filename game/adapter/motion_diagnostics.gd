@@ -6,6 +6,8 @@ const SAMPLE_INTERVAL_MS := 50
 const WINDOW_MS := 120000
 const MAX_ROWS := 2600
 const MAX_BUFFER_BYTES := 4 * 1024 * 1024
+var enabled := false
+var _capture_until_ms := -1
 var mode := "dynamic"
 var phase := "unknown"
 var pose_source := "gyro"
@@ -24,14 +26,25 @@ func _init() -> void:
 	_lines.resize(MAX_ROWS)
 	_times.resize(MAX_ROWS)
 
+func begin_capture(now_ms: int, duration_ms: int = 60000) -> void:
+	enabled = true
+	_capture_until_ms = now_ms + clampi(duration_ms,1000,120000)
+
+func capture_active(now_ms: int) -> bool:
+	if enabled and _capture_until_ms>=0 and now_ms>=_capture_until_ms: enabled=false
+	return enabled
+
 func sample_due(now_ms: int, force: bool = false) -> bool:
+	if not capture_active(now_ms): return false
 	return force or _last_sample_ms < 0 or now_ms < _last_sample_ms or now_ms - _last_sample_ms >= SAMPLE_INTERVAL_MS
 
 func capture(now_ms: int, hands: Dictionary, label: String = "sample") -> void:
+	if not capture_active(now_ms): return
 	_last_sample_ms = now_ms
 	_append({"kind":"sample","t_ms":now_ms,"label":label,"mode":mode,"phase":phase,"hands":hands})
 
 func event(now_ms: int, message: String) -> void:
+	if not capture_active(now_ms): return
 	_append({"kind":"event","t_ms":now_ms,"message":message.left(512),"mode":mode,"phase":phase})
 
 func set_context(now_ms: int, next_mode: String, next_phase: String) -> bool:

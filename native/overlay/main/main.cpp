@@ -31,6 +31,7 @@
 #include "main.h"
 
 #ifdef NX_ENABLED
+#include "platform/nx/nx_runtime_diagnostics.h"
 #include "platform/nx/nx_boot_log.h"
 #endif
 
@@ -4992,6 +4993,9 @@ static uint64_t navigation_process_max = 0;
 // will terminate the program. In case of failure, the OS exit code needs
 // to be set explicitly here (defaults to EXIT_SUCCESS).
 bool Main::iteration() {
+#ifdef NX_ENABLED
+	NXTimedScope nx_iteration_scope(nx_diagnostics.iteration);
+#endif
 	GodotProfileZone("Main::iteration");
 	GodotProfileZoneGroupedFirst(_profile_zone, "prepare");
 	iterating++;
@@ -5041,6 +5045,9 @@ bool Main::iteration() {
 
 	GodotProfileZoneGrouped(_profile_zone, "physics");
 	for (int iters = 0; iters < advance.physics_steps; ++iters) {
+#ifdef NX_ENABLED
+		NXTimedScope nx_physics_scope(nx_diagnostics.physics);
+#endif
 		GodotProfileZone("Physics Step");
 		GodotProfileZoneGroupedFirst(_physics_zone, "setup");
 		if (Input::get_singleton()->is_agile_input_event_flushing()) {
@@ -5130,6 +5137,9 @@ bool Main::iteration() {
 	}
 
 	uint64_t process_begin = OS::get_singleton()->get_ticks_usec();
+#ifdef NX_ENABLED
+	const uint64_t nx_scripts_begin = armGetSystemTick();
+#endif
 
 	GodotProfileZoneGrouped(_profile_zone, "process");
 	if (OS::get_singleton()->get_main_loop()->process(process_step * time_scale)) {
@@ -5147,7 +5157,15 @@ bool Main::iteration() {
 #endif // NAVIGATION_3D_DISABLED
 
 	GodotProfileZoneGrouped(_profile_zone, "RenderingServer::sync");
+#ifdef NX_ENABLED
+	nx_diagnostics.scripts.record(armGetSystemTick() - nx_scripts_begin);
+	{
+		NXTimedScope nx_sync_scope(nx_diagnostics.render_sync);
+#endif
 	RenderingServer::get_singleton()->sync(); //sync if still drawing from previous frames.
+#ifdef NX_ENABLED
+	}
+#endif
 
 	GodotProfileZoneGrouped(_profile_zone, "RenderingServer::draw");
 #ifdef RD_ENABLED
@@ -5163,11 +5181,21 @@ bool Main::iteration() {
 		wants_present |= force_redraw_requested;
 		if ((!force_redraw_requested) && OS::get_singleton()->is_in_low_processor_usage_mode()) {
 			if (RenderingServer::get_singleton()->has_changed()) {
-				RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+				{
+#ifdef NX_ENABLED
+					NXTimedScope nx_draw_scope(nx_diagnostics.render_draw);
+#endif
+					RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+				}
 				Engine::get_singleton()->increment_frames_drawn();
 			}
 		} else {
-			RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+			{
+#ifdef NX_ENABLED
+				NXTimedScope nx_draw_scope(nx_diagnostics.render_draw);
+#endif
+				RenderingServer::get_singleton()->draw(wants_present, scaled_step); // flush visual commands
+			}
 			Engine::get_singleton()->increment_frames_drawn();
 			force_redraw_requested = false;
 		}

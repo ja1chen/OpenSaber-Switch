@@ -10,6 +10,7 @@ const MAX_INTERVAL_MS := 100
 const MAX_CONTINUOUS_INTERVAL_MS := 1000
 const MAX_STEP_TURNS := 0.5
 const MAX_CONING_ARC := 0.5 # Radians; small-angle expansion only.
+const HISTORY_CAPACITY := 17
 var _states: Dictionary = {}
 var _status: Dictionary = {}
 var _generations := {"left":0,"right":0}
@@ -36,6 +37,10 @@ func sample(side: String, original: Basis, neutral: Basis, solution: Dictionary,
 		return INVALID
 	var gyro: Variant = sensor.get("gyro_native")
 	var turns: Variant = sensor.get("angle_native")
+	if enabled and sensor.has("history_version") and (not gyro is Vector3 or not turns is Vector3 or not gyro.is_finite() or not turns.is_finite()):
+		reset(side)
+		_status[side]={"state":"invalid_history","source":"none","processed_samples":0}
+		return INVALID
 	if not enabled or not gyro is Vector3 or not turns is Vector3 or not gyro.is_finite() or not turns.is_finite():
 		if _states.has(side): reset(side)
 		_status[side]={"state":"native" if not enabled else "missing_imu","source":"native"}
@@ -54,7 +59,11 @@ func sample(side: String, original: Basis, neutral: Basis, solution: Dictionary,
 			"turns":turns,"gyro":gyro,"sample_ms":sample_ms,"number":number,"skipped_steps":0}
 		_status[side]={"state":"seeded","source":"gyro","skipped_steps":0}
 		return original
-	if number==int(old.number): return old.output
+	if number==int(old.number):
+		_status[side]["processed_samples"] = 0
+		return old.output
+	if sensor.has("history_version"):
+		return _sample_history(side,old,neutral,solution,sensor,sample_ms)
 	var elapsed := sample_ms-int(old.sample_ms)
 	var increment: Vector3 = turns-(old.turns as Vector3)
 	var step_turns := increment.length()
@@ -101,3 +110,86 @@ func _coning_correction(turns: Vector3, previous: Vector3, current: Vector3, sec
 	# that case trust the measured cumulative increment, without extrapolation.
 	if (average-turns).length()>0.5*maxf(average.length(),turns.length())+0.000001: return Vector3.ZERO
 	return previous.cross(current)*(TAU*TAU*seconds*seconds/12.0)
+
+
+# Native history is already deduplicated, but validate the boundary before
+# mutating state. Packed arrays avoid a Dictionary allocation per HID sample.
+func _sample_history(side: String, old: Dictionary, neutral: Basis, solution: Dictionary,
+		sensor: Dictionary, sample_ms: int) -> Basis:
+	var numbers: Variant = sensor.get("history_numbers")
+	var intervals: Variant = sensor.get("history_intervals_native")
+	var angles: Variant = sensor.get("history_angles")
+	var gyros: Variant = sensor.get("history_gyros")
+	var directions: Variant = sensor.get("history_directions")
+	var valid: bool = sensor.get("history_version") == 1 and numbers is PackedInt64Array and intervals is PackedInt64Array and angles is PackedVector3Array and gyros is PackedVector3Array and directions is PackedFloat32Array
+	if valid:
+		valid = numbers.size()>0 and numbers.size()<=HISTORY_CAPACITY and intervals.size()==numbers.size() and angles.size()==numbers.size() and gyros.size()==numbers.size() and directions.size()==numbers.size()*9
+	if valid:
+		valid = numbers[-1]==int(sensor.get("sampling_number",-1))
+	if valid:
+		for i in range(numbers.size()):
+			if not angles[i].is_finite() or not gyros[i].is_finite() or not Mapper.is_valid_basis(_history_basis(directions,i)) or (i>0 and numbers[i]<=numbers[i-1]):
+				valid = false
+				break
+	if not valid:
+		reset(side)
+		_status[side]={"state":"invalid_history","source":"none","processed_samples":0}
+		return INVALID
+	if numbers[-1]<int(old.number):
+		_generations[side]=int(_generations[side])+1
+		old.estimated_native=_history_basis(directions,numbers.size()-1).orthonormalized()
+		old.output=Mapper.map_pose(old.estimated_native,neutral,solution)
+		old.turns=angles[-1];old.number=numbers[-1];old.sample_ms=sample_ms
+		_states[side]=old
+		_status[side]={"state":"history_counter_reset","source":"gyro","processed_samples":0}
+		return old.output
+	var processed := 0
+	var gaps := 0
+	var interval_sum := 0
+	var step_sum := 0.0
+	var coning_sum := 0.0
+	var host_gap: bool = sample_ms-int(old.sample_ms)>MAX_INTERVAL_MS or sample_ms<int(old.sample_ms)
+	for i in range(numbers.size()):
+		var number: int = numbers[i]
+		if number<=int(old.number): continue
+		var increment: Vector3 = angles[i]-(old.turns as Vector3)
+		if number!=int(old.number)+1 or increment.length()>MAX_STEP_TURNS or intervals[i]<=0:
+			# Missing history cannot recover rotation order. Reanchor to the
+			# native sample in the SAME neutral, and invalidate the whole sweep.
+			old.estimated_native=_history_basis(directions,i).orthonormalized()
+			gaps+=1
+		else:
+			# Adjacent cumulative-angle differences retain measured impulses.
+			# Apply the existing small-angle correction per sensor interval,
+			# never with render dt. Horizon delta_time is expected in ns; the
+			# measured angle/rate consistency guard rejects incompatible units
+			# and hidden impulses rather than extrapolating them.
+			var correction := _coning_correction(increment,old.gyro,gyros[i],float(intervals[i])/1000000000.0)
+			coning_sum+=rad_to_deg(correction.length())
+			var radians := increment*TAU+correction
+			var arc := radians.length()
+			if arc>0.00000001:
+				old.estimated_native=(Basis(Quaternion(radians/arc,-arc))*(old.estimated_native as Basis)).orthonormalized()
+			step_sum+=rad_to_deg(arc)
+		processed+=1
+		interval_sum+=maxi(0,intervals[i])
+		old.turns=angles[i]
+		old.gyro=gyros[i]
+		old.number=number
+	if gaps>0 or host_gap:
+		_generations[side]=int(_generations[side])+1
+	old.output=Mapper.map_pose(old.estimated_native,neutral,solution)
+	old.sample_ms=sample_ms
+	old.gyro=sensor.get("gyro_native",Vector3.ZERO)
+	old.skipped_steps=int(old.skipped_steps)+gaps
+	_states[side]=old
+	_status[side]={"state":"history_resync" if gaps>0 else ("history_gap_integrated" if host_gap else "history_tracking"),
+		"source":"gyro","processed_samples":processed,"history_gaps":gaps,"interval_sum_native":interval_sum,
+		"step_deg":step_sum,"coning_deg":coning_sum,"skipped_steps":old.skipped_steps}
+	return old.output
+
+func _history_basis(values: PackedFloat32Array, index: int) -> Basis:
+	var offset := index*9
+	return Basis(Vector3(values[offset],values[offset+3],values[offset+6]),
+		Vector3(values[offset+1],values[offset+4],values[offset+7]),
+		Vector3(values[offset+2],values[offset+5],values[offset+8]))

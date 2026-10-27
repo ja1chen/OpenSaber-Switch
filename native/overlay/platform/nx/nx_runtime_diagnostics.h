@@ -23,6 +23,8 @@ struct NXTimedScope {
 };
 struct NXRuntimeDiagnostics {
  NXTimedCounters vertex, fragment, link, specialization, audio_fill;
+ NXTimedCounters motion_read, iteration, physics, scripts, render_sync, render_draw, swap, poll_to_swap;
+ std::atomic<uint64_t> last_motion_tick{0};
  std::atomic<uint64_t> binary_loads{0}, binary_failures{0};
  std::atomic<uint64_t> late_fills{0}, empty_edges{0}, rejected_buffers{0}, voice_drops{0};
  std::atomic<uint32_t> mix_rate{0}, buffer_frames{0};
