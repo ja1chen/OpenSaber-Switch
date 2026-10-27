@@ -5,6 +5,10 @@ var checks := 0
 var failures: Array[String] = []
 var screenshots := ""
 var captured := false
+var captured_loading := false
+var captured_loading_progress := false
+var saw_loading := false
+var tested_loading_input := false
 var draws_after_intro := 0
 var saw_fade_in := false
 var saw_fade_out := false
@@ -21,6 +25,18 @@ func frames(n: int) -> void:
 	for i in n: await process_frame
 
 func after_draw() -> void:
+	if is_instance_valid(intro) and intro.phase=="preparing" and not captured_loading and not screenshots.is_empty():
+		captured_loading = true
+		root.get_texture().get_image().save_png(screenshots.path_join("startup-loading.png"))
+	if is_instance_valid(intro) and intro.phase=="preparing" and not captured_loading_progress and not screenshots.is_empty():
+		var prep = game._render_preparation
+		if prep.total_batches>0 and prep.completed_batches>=prep.total_batches*0.5:
+			captured_loading_progress = true
+			var image := root.get_texture().get_image()
+			image.save_png(screenshots.path_join("startup-loading-progress.png"))
+			var bar: Rect2 = intro._progress.get_global_rect()
+			var fill := image.get_pixelv(Vector2i(bar.position+Vector2(bar.size.x*0.2,bar.size.y*0.5)))
+			check(fill.b>0.5 and fill.g>0.5,"completed resource batches visibly fill the progress bar")
 	if not is_instance_valid(intro): return
 	if intro.finished: draws_after_intro += 1
 	if not screenshots.is_empty():
@@ -58,7 +74,7 @@ func run() -> void:
 	game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
 	intro=game._startup_intro
 	check(game.get_node_or_null("GodotSplash")==null,"old 3D splash is not instantiated")
-	check(intro._root.get_child_count()==2 and intro._root.get_child(0)==intro._picture and intro._root.get_child(1)==intro._warm_cover,"startup overlay contains video only, no duplicate logo")
+	check(intro._root.get_child_count()==3 and intro._root.get_child(0)==intro._picture and intro._root.get_child(1)==intro._warm_cover,"startup overlay contains one video and a loading panel, no duplicate logo")
 	check(ProjectSettings.get_setting("application/boot_splash/image")=="res://game/data/beepsaber_logo.png","original engine boot logo retained")
 	check(root.disable_3d and intro._layer.visible,"opaque startup layer covers stage from scene entry")
 	check(not game.menu.song_preview.playing and not intro._audio.playing,"scene entry has no preview or clip audio")
@@ -90,6 +106,20 @@ func run() -> void:
 		if intro.playing and alpha>0.0 and alpha<0.95:
 			if intro.position_seconds<0.4:saw_fade_in=true
 			if intro.position_seconds>intro._duration-0.4:saw_fade_out=true
+		if intro.phase=="preparing":
+			saw_loading = true
+			check(intro._loading.visible and intro._layer.visible,"startup loading is opaque before home")
+			if game._render_preparation.warming:
+				check(intro.loading_frame_presented and not root.disable_3d,"loading UI is presented before real 3D preparation")
+			if not tested_loading_input:
+				tested_loading_input = true
+				for action: String in ["ui_accept","ui_cancel"]:
+					var blocked := InputEventAction.new(); blocked.action=action; blocked.pressed=true
+					Input.parse_input_event(blocked)
+				check(not intro.finished and not game._map_start_in_progress,"A and B do not skip startup preparation")
+			check(not game.get_node("SwitchAdapter").layer.visible and not game.menu.song_preview.playing,"loading keeps home and preview hidden")
+			check(intro._progress.get_global_rect().get_center().distance_to(intro._root.size*0.5)<1.0,"progress bar is centered")
+			check(intro._loading_label.global_position.y>intro._progress.get_global_rect().end.y,"loading text sits below the bar")
 		if intro.phase=="ending":
 			saw_black_end=true
 			check(alpha==0.0 and not game.get_node("SwitchAdapter").layer.visible,"menu remains hidden while ending in black")
@@ -98,7 +128,8 @@ func run() -> void:
 	check(saw_fade_in and saw_fade_out,"video fades in and out within the original duration")
 	check(saw_black_end,"black ending is presented before completion")
 	check(intro.finished and intro.report.get("success",false),"clip completes successfully")
-	check(elapsed>4.6 and elapsed<6.0,"clip keeps original duration")
+	check(intro.report.get("clip_elapsed_seconds",0)>4.6 and intro.report.get("clip_elapsed_seconds",99)<6.0,"clip keeps original duration separately from resource loading")
+	check(saw_loading and game._render_preparation.prepared and intro._progress.value==100,"resource loading finishes before menu reveal")
 	check(intro.displayed_frames>=60,"worker presents moving frames throughout playback")
 	check(not intro._audio.playing and not intro._worker.is_started() and intro._payload.is_empty(),"clip releases soundtrack, worker and compressed frames")
 	check(not root.disable_3d and not intro._layer.visible,"stage drawing resumes after clip")

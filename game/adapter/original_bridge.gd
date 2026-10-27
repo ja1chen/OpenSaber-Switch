@@ -498,7 +498,6 @@ func _state_changed() -> void:
 	game.endscore.scale = Vector3.ONE * 2.3
 	if game.gamestate == game.gamestate_mapselection:
 		game.menu.songs_menu.grab_focus()
-		game._render_preparation.prepare_in_menu(game)
 	elif game.gamestate == game.gamestate_paused:
 		# Synchronize flattened visibility before assigning controller focus.
 		game.pause_menu.ui_control.visible = game.pause_menu.is_visible_in_tree()

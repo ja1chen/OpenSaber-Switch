@@ -20,6 +20,11 @@ var _layer: CanvasLayer
 var _root: ColorRect
 var _picture: TextureRect
 var _warm_cover: ColorRect
+var _loading: VBoxContainer
+var _progress: ProgressBar
+var _loading_label: Label
+var _completion_started := false
+var loading_frame_presented := false
 var _audio: AudioStreamPlayer
 var _texture: ImageTexture
 var _worker := Thread.new()
@@ -65,6 +70,30 @@ func _ready() -> void:
 	_warm_cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_warm_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_warm_cover)
+	_loading = VBoxContainer.new()
+	_loading.name = "StartupResourceLoading"
+	_loading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading.add_theme_constant_override("separation",18)
+	_loading.hide()
+	_root.add_child(_loading)
+	_progress = ProgressBar.new()
+	_progress.show_percentage = false
+	_progress.min_value = 0
+	_progress.max_value = 100
+	_progress.custom_minimum_size = Vector2(480,12)
+	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for entry in [["background",Color("242934")],["fill",Color("72d9ed")]]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = entry[1]
+		style.set_corner_radius_all(6)
+		_progress.add_theme_stylebox_override(entry[0],style)
+	_loading.add_child(_progress)
+	_loading_label = Label.new()
+	_loading_label.text = "Loading game resources…"
+	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading.add_child(_loading_label)
+	_game._render_preparation.progress_changed.connect(_update_loading_progress)
 	_root.resized.connect(_layout)
 	_audio = AudioStreamPlayer.new()
 	_audio.bus = &"Master"
@@ -82,6 +111,12 @@ func _layout() -> void:
 	_picture.position = (_root.size-size)*0.5
 	_picture.material.set_shader_parameter("image_size",size)
 	_picture.material.set_shader_parameter("radius_px",CORNER_RADIUS*scale)
+	_loading.custom_minimum_size = Vector2(480,64)*scale
+	_loading.size = _loading.custom_minimum_size
+	_loading.position = Vector2((_root.size.x-_loading.size.x)*0.5,_root.size.y*0.5-6.0*scale)
+	_loading.add_theme_constant_override("separation",roundi(18*scale))
+	_progress.custom_minimum_size = Vector2(480,12)*scale
+	_loading_label.add_theme_font_size_override("font_size",roundi(22*scale))
 
 func content_rect() -> Rect2:
 	if _source_size.x <= 0 or _source_size.y <= 0: return Rect2()
@@ -202,7 +237,7 @@ func _process(_dt: float) -> void:
 	if request: _wake.post()
 
 func _finish_after_black() -> void:
-	# Present a completely black final frame before revealing the menu.
+	# Present a completely black final frame before presenting resource loading.
 	if DisplayServer.get_name()=="headless": await get_tree().process_frame
 	else: await RenderingServer.frame_post_draw
 	await get_tree().process_frame
@@ -216,7 +251,13 @@ func _stop_worker() -> void:
 		_wake.post()
 		_worker.wait_to_finish()
 
+func _update_loading_progress(completed: int, total: int) -> void:
+	_progress.value = 100.0*completed/total if total>0 else 0.0
+
 func _complete(success: bool) -> void:
+	if _completion_started: return
+	_completion_started = true
+	var clip_elapsed := float(Time.get_ticks_usec()-_started_usec)/1000000.0 if _started_usec>0 else 0.0
 	playing = false
 	_audio.stop()
 	_stop_worker()
@@ -224,11 +265,29 @@ func _complete(success: bool) -> void:
 	_decoded = null
 	_picture.texture = null
 	_texture = null
+	_picture.hide()
+	_warm_cover.hide()
+	phase = "preparing"
+	_loading.show()
+	_layout()
+	# Present the UI with 3D still disabled, before any expensive scene draw.
+	if DisplayServer.get_name()=="headless": await get_tree().process_frame
+	else: await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	loading_frame_presented = true
+	# Restore 3D drawing under the black overlay so actual shaders are prepared.
+	get_viewport().disable_3d = false
+	await _game._render_preparation.prepare_before_menu(_game)
+	_progress.value = 100.0
+	if DisplayServer.get_name()=="headless": await get_tree().process_frame
+	else: await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	_loading.hide()
 	_layer.hide()
 	get_viewport().disable_3d = _previous_disable_3d
 	finished = true
 	phase = "done"
-	report = {"success":success,"frames_displayed":displayed_frames,"duration":_duration,"fade_in_seconds":FADE_SECONDS,"fade_out_seconds":FADE_SECONDS,"rendered":DisplayServer.get_name()!="headless"}
+	report = {"success":success,"frames_displayed":displayed_frames,"duration":_duration,"clip_elapsed_seconds":clip_elapsed,"fade_in_seconds":FADE_SECONDS,"fade_out_seconds":FADE_SECONDS,"resources_prepared":_game._render_preparation.prepared,"rendered":DisplayServer.get_name()!="headless"}
 	print("STARTUP_INTRO ",JSON.stringify(report))
 
 func _exit_tree() -> void:

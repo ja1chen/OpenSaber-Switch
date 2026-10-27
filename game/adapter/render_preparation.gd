@@ -1,17 +1,19 @@
 extends Node
-## Schedule real draws while the song menu is visible. GLES compilation itself
-## remains synchronous in the NX runtime; yielding only separates the batches.
+## Complete real material/particle draws behind the startup loading screen.
+## GLES compilation remains synchronous; progress follows completed draw batches.
+signal progress_changed(completed: int, total: int)
 
 var _load_error := ""
 var _load_error_until := 0
 var prepared := false
-var preparing := false # A Play request is waiting; background warming is separate.
+var preparing := false # A song load is waiting; startup warming is separate.
 var warming := false
 var cancelled := false
 var runs := 0
 var last_report: Dictionary = {}
 var warm_report: Dictionary = {}
 var completed_batches := 0
+var total_batches := 0
 var _game: Node
 var _status: PanelContainer
 var _label: Label
@@ -81,7 +83,7 @@ func _process(_delta: float) -> void:
 func _update_status() -> void:
 	if not is_instance_valid(_status): return
 	var show_error := not _load_error.is_empty() and Time.get_ticks_msec() < _load_error_until
-	_status.visible = _menu_available() and (warming or preparing or show_error)
+	_status.visible = _menu_available() and (preparing or show_error)
 	_input_blocker.visible = preparing
 	if prepared:
 		_label.text = "Loading song…" if preparing else ""
@@ -91,23 +93,20 @@ func _update_status() -> void:
 	if preparing: _label.text += "   ·   B: Cancel"
 	elif show_error: _label.text = "Cannot load song: " + _load_error
 
-func prepare_in_menu(game: Node) -> void:
+func prepare_before_menu(game: Node) -> void:
 	_ensure_status(game)
-	if prepared or warming: return
+	if prepared: return
+	if warming:
+		while warming: await get_tree().process_frame
+		return
 	warming = true
-	_update_status()
-	_warm_in_menu(game)
-
-func _wait_for_menu() -> void:
-	while not _menu_available():
-		if is_instance_valid(_stage): _stage.hide()
-		await get_tree().process_frame
-	if is_instance_valid(_stage): _stage.show()
-
-func _warm_in_menu(game: Node) -> void:
-	# Present the menu and let initial focus/input settle before any warm-up draw.
+	# Present the loading bar before collecting or drawing any real resources.
 	await _draw_frame()
-	await _wait_for_menu()
+	while not game.get_node("SwitchAdapter").initialized:
+		await get_tree().process_frame
+	await _warm_before_menu(game)
+
+func _warm_before_menu(game: Node) -> void:
 	runs += 1
 	var started := Time.get_ticks_usec()
 	var shader_before := _shader_status()
@@ -136,10 +135,11 @@ func _warm_in_menu(game: Node) -> void:
 		particles.emitting = false
 		particles.one_shot = false
 		_add_proxy(particles)
-	# One live proxy per completed draw. Menu input is allowed between batches.
-	# This is not a worker-thread shader compiler.
+	total_batches = _proxies.size()
+	progress_changed.emit(0,total_batches)
+	await _draw_frame()
+	# One live proxy per completed draw, behind the opaque loading screen.
 	for proxy: GeometryInstance3D in _proxies:
-		await _wait_for_menu()
 		proxy.show()
 		if proxy is GPUParticles3D: proxy.restart()
 		await _draw_frame()
@@ -148,13 +148,13 @@ func _warm_in_menu(game: Node) -> void:
 			proxy.emitting = false
 		proxy.hide()
 		completed_batches += 1
-		_update_status()
-	warm_report = {"proxies":_proxies.size(),"particle_materials":particle_materials.size(),"wall_ms":(Time.get_ticks_usec()-started)/1000.0,"gpu_draw_completed":DisplayServer.get_name() != "headless","shader_delta":_shader_delta(shader_before),"worker_thread_compilation":false}
+		progress_changed.emit(completed_batches,total_batches)
+	warm_report = {"proxies":_proxies.size(),"particle_materials":particle_materials.size(),"wall_ms":(Time.get_ticks_usec()-started)/1000.0,"gpu_draw_completed":DisplayServer.get_name() != "headless","shader_delta":_shader_delta(shader_before),"worker_thread_compilation":false,"phase":"before_menu"}
 	_clear_proxies()
 	prepared = true
 	warming = false
 	_update_status()
-	print("MENU_PREPARATION ",JSON.stringify(warm_report))
+	print("STARTUP_PREPARATION ",JSON.stringify(warm_report))
 
 func begin(game: Node) -> bool:
 	_load_error = ""
@@ -167,12 +167,11 @@ func begin(game: Node) -> bool:
 	_ensure_status(game)
 	_focus = get_viewport().gui_get_focus_owner()
 	get_viewport().gui_release_focus()
-	prepare_in_menu(game)
 	_update_status()
 	# Keep the song selection visible and show status before synchronous file IO.
 	await _draw_frame()
 	record_stage("menu_wait",_started_usec)
-	while not prepared and not cancelled: await get_tree().process_frame
+	while (not prepared or not game._startup_intro.finished) and not cancelled: await get_tree().process_frame
 	if cancelled: return false
 	_update_status()
 	await _draw_frame()
@@ -212,10 +211,10 @@ func _copy_meshes(node: Node) -> void:
 
 func _add_proxy(proxy: GeometryInstance3D) -> void:
 	_stage.add_child(proxy)
-	# Keep preparation geometry behind the opaque song panel, never over the
-	# visible background. Scale affects transforms only, not shader resources.
+	# Draw through the real camera behind the opaque startup overlay.
+	# Scale affects transforms only, not shader resources.
 	var camera := _game.get_node("XROrigin3D/XRCamera3D") as Camera3D
-	var center: Vector2 = _game.main_menu.ui_control.get_global_rect().get_center()
+	var center: Vector2 = _game.get_viewport().get_visible_rect().get_center()
 	proxy.global_position = camera.project_position(center,5.0)
 	if proxy is GPUParticles3D: proxy.scale = Vector3.ONE * 0.025
 	else: proxy.scale = Vector3.ONE * minf(1.0,0.35 / maxf(proxy.get_aabb().size.length(),0.001))
