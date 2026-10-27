@@ -334,7 +334,10 @@ func _physics_process(dt: float) -> void:
 		var controller: BeepSaberController = game.left_controller if side == "left" else game.right_controller
 		var saber: LightSaber = game.left_saber if side == "left" else game.right_saber
 		var reset: bool = revisions[side] != status.revision or not status.ready or dt > 0.1
-		var orientation: Basis = _recentered_orientation(motion.get_pose(side),saber) if status.ready else Basis.IDENTITY
+		var relative: Basis = motion.get_pose(side) if status.ready else Basis.IDENTITY
+		var orientation: Basis = _recentered_orientation(relative,saber) if status.ready else Basis.IDENTITY
+		# Position depends on the final game-space pose, never on how far this
+		# hand has moved from a mode-specific recenter reference.
 		var arm_pose: Dictionary = virtual_arm.sample(side, orientation,
 			int(status.revision), bool(status.ready), dt, virtual_arm_mode, virtual_elbow_compensation)
 		reset = reset or arm_pose.reset_history
@@ -362,7 +365,7 @@ func _physics_process(dt: float) -> void:
 		rotation_history[side] = orientation
 		controller.set_meta("switch_input_motion", input_motion)
 		if arm_pose.valid:
-			controller.transform = arm_pose.transform
+			controller.transform = Transform3D(orientation, arm_pose.transform.origin)
 			controller.position += Vector3(body_x, body_y, 0.0) + shoulder_offset.offset + acceleration_offset
 		if reset:
 			ready_frames[side] = 0
@@ -780,14 +783,28 @@ func _gyro_pose_on() -> bool:
 func _recenter_direction_name() -> String:
 	return {"diagonal":"Diagonal","up":"Up","forward":"Forward","down":"Down"}[recenter_direction]
 
+func _recenter_input_frame() -> Basis:
+	# Mapper returns motion in the captured grip's LOCAL reference frame.
+	# Fix the screen-right axis explicitly, including the upside-down case.
+	if recenter_direction == "forward": return Basis(Vector3.RIGHT, -PI/2.0)
+	if recenter_direction == "down": return Basis(Vector3.RIGHT, PI)
+	return Basis.IDENTITY
+
 func _recentered_orientation(relative: Basis, saber: LightSaber) -> Basis:
 	if recenter_direction == "diagonal": return relative
-	var target: Vector3 = {"up":Vector3.UP,"forward":Vector3.FORWARD,"down":Vector3.DOWN}[recenter_direction]
-	# Correct the actual local blade axis, including the original -48.297 degree
-	# saber rotation and user trim. Apply measured relative motion in the same
-	# world axes; changing the neutral never invents a cut or replays samples.
+	# First map the complete measured grip motion into the selected frame,
+	# then compensate only the blade's local visual offset/trim. Keeping these
+	# separate preserves yaw/pitch/roll and avoids a 180-degree roll ambiguity.
 	var local_blade := saber.transform.basis.y.normalized()
-	return relative * Basis(Quaternion(local_blade,target))
+	var axis := local_blade.cross(Vector3.UP)
+	var sine := axis.length()
+	var cosine := clampf(local_blade.dot(Vector3.UP), -1.0, 1.0)
+	var alignment := Basis.IDENTITY
+	# atan2 retains tiny offsets near the opposite direction. The from/to
+	# quaternion's near-antipodal shortcut otherwise loses those trim offsets.
+	if sine > 0.00000001: alignment = Basis(axis/sine, atan2(sine, cosine))
+	elif cosine < 0.0: alignment = Basis(Vector3.RIGHT, PI)
+	return _recenter_input_frame() * relative * alignment
 
 func _cycle_recenter_direction() -> void:
 	recenter_direction = RECENTER_DIRECTIONS[(RECENTER_DIRECTIONS.find(recenter_direction)+1)%RECENTER_DIRECTIONS.size()]

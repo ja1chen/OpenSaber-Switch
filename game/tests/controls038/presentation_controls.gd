@@ -123,8 +123,9 @@ func run() -> void:
     var target: Vector3={"up":Vector3.UP,"forward":Vector3.FORWARD,"down":Vector3.DOWN}.get(mode,saber.basis.y)
     check(direction.distance_to(target)<0.00001,"actual neutral blade direction including trim: "+mode)
     var measured:=Basis(Vector3.RIGHT,0.23)
-    var moved: Basis=bridge._recentered_orientation(measured,saber)
-    check((moved*saber.basis.y).distance_to(measured*target)<0.00001,"measured movement keeps world axes: "+mode)
+    var frame:=Basis(Vector3.RIGHT,-PI/2.0 if mode=="forward" else (PI if mode=="down" else 0.0))
+    var moved: Basis=bridge._recentered_orientation(frame.transposed()*measured*frame,saber)
+    check((moved*saber.basis.y).distance_to(measured*target)<0.00001,"grip-local movement maps to screen axes: "+mode)
    saber.basis=original_basis
  check(score.points==points,"center direction changes do not award points")
  game._transition_game_state(game.gamestate_paused);await frames()

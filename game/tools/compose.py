@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.31-recent1'
+GAME_VERSION='0.3.35-posepos1'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'
@@ -229,6 +229,15 @@ func _play_selected_song_preview() -> void:
  s=s.replace('\tsong_preview.stop()\n\t_load_map_and_start','\tif _currently_selected_songlist_ref.is_empty(): return\n\tif Engine.has_singleton("NXMotion") and not get_tree().get_first_node_in_group("switch_feedback").can_start(): return\n\tsong_preview.stop()\n\t_load_map_and_start')
  return s
 edit('game/BeepSaberMainMenu.gd',menu)
+
+def external_preview(s):
+ s=sub(s,'var _startup_preview_ready := false','var _startup_preview_ready := false\nvar _preview_worker := preload("res://switch_adapter/song_preview.gd").new()')
+ s=sub(s,'\tcall_deferred("_enable_preview_after_startup")','\tadd_child(_preview_worker)\n\t_preview_worker.configure(self)\n\tcall_deferred("_enable_preview_after_startup")')
+ s=sub(s,'func _play_selected_song_preview() -> void:\n','func _play_selected_song_preview() -> void:\n\t_preview_worker.cancel()\n')
+ s=sub(s,'\tsong_preview.stream = preload("res://switch_adapter/audio_loader.gd").load_song(map.filepath + map.song_filename)', '\tif not map.filepath.begins_with("res://"):\n\t\t_preview_worker.request(map.filepath + map.song_filename, map.preview_start_time, map.preview_duration)\n\t\treturn\n\tsong_preview.stream = preload("res://switch_adapter/audio_loader.gd").load_song(map.filepath + map.song_filename)')
+ return s
+edit('game/BeepSaberMainMenu.gd',external_preview)
+
 # Last-play metadata is additive to the legacy per-difficulty count records.
 def recent_play_history(s):
  s=sub(s,'\tfor count in key_dict.values():\n\t\ttotal += count','\tfor rank in key_dict:\n\t\tif str(rank).is_valid_int(): total += int(key_dict[rank])')
