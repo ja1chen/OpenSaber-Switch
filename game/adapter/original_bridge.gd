@@ -35,9 +35,9 @@ var accel_status := {"left":"waiting_reference", "right":"waiting_reference"}
 var accel_announced_ready := false
 var mode_toggle_down := false
 var recenter_mode_down := false
-var recenter_direction := "diagonal"
+var recenter_direction := "auto"
 var recenter_pressed := {"left":false,"right":false}
-const RECENTER_DIRECTIONS := ["diagonal","up","forward","down"]
+const RECENTER_DIRECTIONS := ["auto","diagonal","up","forward","down"]
 var tv_style = preload("res://switch_adapter/tv_style.gd").new()
 var home_browser = preload("res://switch_adapter/home_browser.gd").new()
 var result_actions := HBoxContainer.new()
@@ -110,6 +110,7 @@ func _ready() -> void:
 	motion = Motion.new()
 	add_child(motion)
 	motion.set_gyro_pose_enabled(true)
+	motion.set_auto_tilt_enabled(recenter_direction == "auto")
 	add_child(tv_style)
 	add_child(home_browser)
 	layer.hide()
@@ -436,6 +437,8 @@ func _process(dt: float) -> void:
 		var performance_row: Dictionary = runtime_performance.take(native_phases,motion.take_performance_status())
 		performance_row["mode"]=control_mode
 		performance_row["recenter_direction"]=recenter_direction
+		if recenter_direction == "auto":
+			performance_row["auto_tilt"]={"left":motion.auto_tilt_details("left"),"right":motion.auto_tilt_details("right")}
 		performance_row["playing"]=game.gamestate==game.gamestate_playing
 		timing_diagnostics.append(performance_row)
 	timing_diagnostics.poll(game, control_mode, frame_max)
@@ -468,7 +471,9 @@ func _process(dt: float) -> void:
 	elif game.gamestate == game.gamestate_settings: guide = "A operates selected setting; Apply saves. B cancels changes and returns."
 	elif game.gamestate == game.gamestate_mapcomplete: guide = "Result: A retries this difficulty. B returns to songs."
 	hint.text = "L/ZL: left center | R/ZR: right center | A: confirm | B: cancel | +: pause | -: diagnostics\n" + guide + "\nLeft: %s   Right: %s%s" % [left.get("status","?"),right.get("status","?")," | "+frame_text if diagnostic else ""]
-	if control_mode == "accel" and hint.visible:
+	if recenter_direction == "auto" and hint.visible:
+		hint.text += "\nTilt L: %s | R: %s" % ["tilt applied" if motion.auto_tilt_status("left")=="ready" else "estimating", "tilt applied" if motion.auto_tilt_status("right")=="ready" else "estimating"]
+	elif control_mode == "accel" and hint.visible:
 		hint.text += "\nAccel L: %s | R: %s (automatic reference; no hold required)" % [_accel_status_label("left"), _accel_status_label("right")]
 
 func _update_hint_visibility() -> void:
@@ -781,9 +786,13 @@ func _gyro_pose_on() -> bool:
 	return motion.has_method("set_gyro_pose_enabled") and motion.gyro_pose_enabled
 
 func _recenter_direction_name() -> String:
+	if recenter_direction == "auto":
+		var waiting: bool = motion.auto_tilt_status("left") != "ready" or motion.auto_tilt_status("right") != "ready"
+		return "Auto tilt (waiting)" if waiting else "Auto tilt"
 	return {"diagonal":"Diagonal","up":"Up","forward":"Forward","down":"Down"}[recenter_direction]
 
-func _recenter_input_frame() -> Basis:
+func _recenter_input_frame(side: String = "left") -> Basis:
+	if recenter_direction == "auto": return motion.get_auto_tilt_frame(side)
 	# Mapper returns motion in the captured grip's LOCAL reference frame.
 	# Fix the screen-right axis explicitly, including the upside-down case.
 	if recenter_direction == "forward": return Basis(Vector3.RIGHT, -PI/2.0)
@@ -804,10 +813,11 @@ func _recentered_orientation(relative: Basis, saber: LightSaber) -> Basis:
 	# quaternion's near-antipodal shortcut otherwise loses those trim offsets.
 	if sine > 0.00000001: alignment = Basis(axis/sine, atan2(sine, cosine))
 	elif cosine < 0.0: alignment = Basis(Vector3.RIGHT, PI)
-	return _recenter_input_frame() * relative * alignment
+	return _recenter_input_frame("left" if saber.type == 0 else "right") * relative * alignment
 
 func _cycle_recenter_direction() -> void:
 	recenter_direction = RECENTER_DIRECTIONS[(RECENTER_DIRECTIONS.find(recenter_direction)+1)%RECENTER_DIRECTIONS.size()]
+	motion.set_auto_tilt_enabled(recenter_direction == "auto")
 	motion.request_recenter()
 	virtual_arm.reset(); shoulder_compensation.reset(); accel_height_assist.reset()
 	rotation_history.clear()

@@ -111,7 +111,8 @@ func run() -> void:
   await axis_event(axis,0.0);spy.requests.clear()
  check(not InputMap.has_action("switch_pose_source") and not InputMap.has_action("switch_left_sheath"),"obsolete X comparison and sheath actions removed")
  var score=root.get_node("Scoreboard");var points: float=score.points
- for mode in ["up","forward","down","diagonal"]:
+ check(bridge.recenter_direction=="auto","startup defaults to Auto tilt")
+ for mode in ["diagonal","up","forward","down","auto"]:
   await tap(JOY_BUTTON_Y)
   check(bridge.recenter_direction==mode and spy.gyro_pose_enabled,"X cycles center direction and keeps Gyro: "+mode)
   for saber in [game.left_saber,game.right_saber]:
@@ -120,10 +121,10 @@ func run() -> void:
     saber.rotation_degrees=saber.offset_rot+trim
     var orientation: Basis=bridge._recentered_orientation(Basis.IDENTITY,saber)
     var direction: Vector3=(orientation*saber.basis.y).normalized()
-    var target: Vector3={"up":Vector3.UP,"forward":Vector3.FORWARD,"down":Vector3.DOWN}.get(mode,saber.basis.y)
+    var target: Vector3={"up":Vector3.UP,"forward":Vector3.FORWARD,"down":Vector3.DOWN,"auto":Vector3.FORWARD}.get(mode,saber.basis.y)
     check(direction.distance_to(target)<0.00001,"actual neutral blade direction including trim: "+mode)
     var measured:=Basis(Vector3.RIGHT,0.23)
-    var frame:=Basis(Vector3.RIGHT,-PI/2.0 if mode=="forward" else (PI if mode=="down" else 0.0))
+    var frame:=Basis(Vector3.RIGHT,-PI/2.0 if mode in ["forward","auto"] else (PI if mode=="down" else 0.0))
     var moved: Basis=bridge._recentered_orientation(frame.transposed()*measured*frame,saber)
     check((moved*saber.basis.y).distance_to(measured*target)<0.00001,"grip-local movement maps to screen axes: "+mode)
    saber.basis=original_basis

@@ -151,6 +151,6 @@ func run() -> void:
 	menu._set_cur_playlist(original);await frames(45)
 	await game.start_map(original[0],original[0].difficulty_beatmaps[0]);await frames()
 	var current_before:=selected();await stick(0.9);await key(KEY_PAGEDOWN)
-	check(selected()==current_before and bridge.recenter_direction=="diagonal" and bridge.control_mode=="dynamic","gameplay ignores paging and preserves motion controls")
+	check(selected()==current_before and bridge.recenter_direction=="auto" and bridge.control_mode=="dynamic","gameplay ignores paging and preserves motion controls")
 	print("HOME_BROWSER_RESULT ",JSON.stringify({"checks":checks,"failures":failures,"page_size":page_step,"fixture_songs":37,"rendered":DisplayServer.get_name()!="headless","hardware_verified":false}))
 	bridge.request_exit()

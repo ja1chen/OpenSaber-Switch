@@ -6,6 +6,7 @@ class FixtureMotion:
 	var poses := {"left":Basis.IDENTITY,"right":Basis.IDENTITY}
 	var revisions := {"left":1,"right":1}
 	var available := {"left":true,"right":true}
+	func take_performance_status() -> Dictionary: return {}
 	func get_pose(side: String) -> Basis: return poses[side]
 	func side_status(side: String) -> Dictionary: return {"ready":available[side],"revision":revisions[side],"status":"TEST"}
 	func request_recenter(side: String = "") -> Dictionary:
@@ -78,6 +79,9 @@ func run() -> void:
 	root.add_child(game)
 	await frames(60)
 	bridge=game.get_node("SwitchAdapter")
+	# These collision targets invert the original -48.297-degree blade trim.
+	# Keep that explicit legacy direction; Auto sensor/scene coverage is separate.
+	bridge.recenter_direction="diagonal"
 	bridge.control_mode="dynamic" if dynamic else "shoulder"
 	var old=bridge.motion
 	bridge.motion=motion

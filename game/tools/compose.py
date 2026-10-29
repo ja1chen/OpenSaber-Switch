@@ -6,7 +6,8 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.35-posepos1'
+GAME_VERSION='0.3.41-tilt6'
+assert 0 < len(GAME_VERSION.encode('utf-8')) < 16, 'Game version must fit the Switch NACP version field'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
 assert not OUT.exists(), 'Use a new generated project directory; do not overwrite work.'

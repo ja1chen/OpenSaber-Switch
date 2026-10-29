@@ -15,6 +15,7 @@ const ProfileStore = preload("res://motion_profile_store.gd")
 const Mapper = preload("res://orientation_mapper.gd")
 const Diagnostics = preload("res://switch_adapter/motion_diagnostics.gd")
 const PoseTracker = preload("res://switch_adapter/gyro_pose_tracker.gd")
+const AutoTiltCenter = preload("res://switch_adapter/auto_tilt_center.gd")
 const SIDES := ["left", "right"]
 const INVALID_POSE := Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 const MAX_PENDING_EVENTS := 256
@@ -40,6 +41,8 @@ var _poll_interval_ms: Variant = null
 var _last_polled_frame := -1
 var gyro_pose_enabled := true
 var _pose_tracker = PoseTracker.new()
+var _auto_tilt = AutoTiltCenter.new()
+var auto_tilt_enabled := false
 var _tracked_poses: Dictionary = {}
 var _perf_polls := 0
 var _perf_total_us := 0
@@ -221,6 +224,21 @@ func set_gyro_pose_enabled(enabled: bool) -> void:
 	if _diagnostics.phase=="paused": save_motion_diagnostics("pose_source_change")
 
 
+func set_auto_tilt_enabled(enabled: bool) -> void:
+	if auto_tilt_enabled == enabled: return
+	auto_tilt_enabled = enabled
+	_initialize_adapter()
+	_publish_discontinuities()
+
+func get_auto_tilt_frame(side: String) -> Basis:
+	return _auto_tilt.frame(side)
+
+func auto_tilt_status(side: String) -> String:
+	return _auto_tilt.status(side)
+
+func auto_tilt_details(side: String) -> Dictionary:
+	return _auto_tilt.details(side)
+
 func _update_pose_tracker() -> void:
 	for side: String in SIDES:
 		var raw_pose: Basis = _runtime.mapped_pose(side)
@@ -228,6 +246,10 @@ func _update_pose_tracker() -> void:
 		var session: Dictionary = _runtime.sessions[side]
 		_tracked_poses[side]=_pose_tracker.sample(side,raw_pose,session.neutral,session.solution,int(_runtime.status_for(side).neutral_revision),
 			Mapper.is_valid_basis(raw_pose) and _pause_reasons.is_empty(),record.get("sample",{}),_snapshot_observed_msec,gyro_pose_enabled)
+		_auto_tilt.observe(side,{"sample":record.get("sample",{}),"solution":session.solution,
+			"pose":_tracked_poses[side],"ready":Mapper.is_valid_basis(_tracked_poses[side]) and _pause_reasons.is_empty(),
+			"stream":str(record.get("id",""))+"|"+str(record.get("generation",-1)),
+			"neutral_revision":_runtime.status_for(side).neutral_revision,"observed_ms":_snapshot_observed_msec})
 
 
 func is_ready(side: String) -> bool:
@@ -394,6 +416,7 @@ func _record_motion_snapshot(label: String = "sample") -> void:
 			"mapped_direction":Diagnostics.matrix(get_pose(side)) if is_ready(side) else null,
 			"unconstrained_direction":Diagnostics.matrix(_runtime.mapped_pose(side)) if is_ready(side) else null,
 			"pose_tracking":_pose_tracker.status(side),
+			"auto_tilt_status":_auto_tilt.status(side),"auto_tilt_frame":Diagnostics.matrix(_auto_tilt.frame(side)) if auto_tilt_enabled else null,
 			"neutral_direction":Diagnostics.matrix(session.neutral) if session.neutral_valid else null,
 			"gyro_native":Diagnostics.vector(sample.get("gyro_native")),
 			"accel_native":Diagnostics.vector(sample.get("accel_native")),
@@ -440,7 +463,7 @@ func _continuity_for(side: String) -> Dictionary:
 	var record: Dictionary = _motion_state.selected(side)
 	var sample: Dictionary = record.get("sample", {})
 	var signature: String = "" if record.is_empty() else "%s|%s|%s" % [record.get("id", ""), record.get("generation", -1), sample.get("style", "")]
-	return {"stream": signature, "ready": is_ready(side), "neutral_revision": _runtime.status_for(side).get("neutral_revision", 0),"tracker_generation":_pose_tracker.generation(side)}
+	return {"stream": signature, "ready": is_ready(side), "neutral_revision": _runtime.status_for(side).get("neutral_revision", 0),"tracker_generation":_pose_tracker.generation(side),"auto_tilt_revision":_auto_tilt.revision(side) if auto_tilt_enabled else -1}
 
 
 func _publish_discontinuities() -> void:
