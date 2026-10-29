@@ -81,6 +81,7 @@ def main(s):
  s=sub(s,'var _in_wall := false','var _in_wall := false\nvar _startup_intro = preload("res://switch_adapter/startup_intro.gd").new()\nvar _map_start_in_progress := false\nvar _render_preparation = preload("res://switch_adapter/render_preparation.gd").new()')
  s=sub(s,'func _ready() -> void:\n','func _ready() -> void:\n\t_startup_intro.name = "StartupIntro"\n\tadd_child(_startup_intro)\n\tadd_child(_render_preparation)\n\t$pre_renderer.process_mode = Node.PROCESS_MODE_DISABLED\n')
  s=sub(s,'func start_map(info: MapInfo, map_difficulty: DifficultyInfo) -> void:\n','''func start_map(info: MapInfo, map_difficulty: DifficultyInfo) -> void:
+	if Engine.has_singleton("NXMotion") and not get_node("SwitchAdapter").can_start(): return
 	if _map_start_in_progress: return
 	_map_start_in_progress = true
 	menu.song_preview.stop()
@@ -98,7 +99,8 @@ def main(s):
 \telse:
 \t\tevent_driver.set_all_off()''', '\tvar stage_report := preload("res://switch_adapter/stage_lighting.gd").initialize(event_driver, Map.event_stack, Map.color_left, Map.color_right)\n\tprint("STAGE_LIGHTING ", JSON.stringify(stage_report))')
  s=sub(s,'\tsong_player.stream = preload("res://switch_adapter/audio_loader.gd")','\tvar audio_started := Time.get_ticks_usec()\n\tsong_player.stream = preload("res://switch_adapter/audio_loader.gd")')
- s=sub(s,'\t_audio_synced_after_restart = false\n','\t_render_preparation.record_stage("audio_load", audio_started)\n\tif song_player.stream == null:\n\t\t_render_preparation.finish(false)\n\t\t_map_start_in_progress = false\n\t\treturn\n\t_render_preparation.finish(true)\n\t_map_start_in_progress = false\n\t_audio_synced_after_restart = false\n')
+ s=sub(s,'\t_audio_synced_after_restart = false\n','\t_render_preparation.record_stage("audio_load", audio_started)\n\tif song_player.stream == null:\n\t\t_render_preparation.finish(false)\n\t\t_map_start_in_progress = false\n\t\treturn\n\tif Engine.has_singleton("NXMotion") and not get_node("SwitchAdapter").can_start():\n\t\t_render_preparation.finish(false)\n\t\t_map_start_in_progress = false\n\t\treturn\n\t_render_preparation.finish(true)\n\t_map_start_in_progress = false\n\t_audio_synced_after_restart = false\n')
+ s=sub(s,'func _restart_button() -> void:\n\tstart_map(Map.current_info, Map.current_difficulty)\n\tendscore.visible = false\n\tpause_menu.visible = false', 'func _restart_button() -> void:\n\tif Engine.has_singleton("NXMotion") and not get_node("SwitchAdapter").can_start(): return\n\tstart_map(Map.current_info, Map.current_difficulty)')
  s=func(s,'_on_ScenePool_new_scene_instanced','''func _on_ScenePool_new_scene_instanced(obj: Node3D, during_presizing: bool) -> void:
 	track.add_child(obj)
 	if during_presizing:
@@ -175,6 +177,9 @@ def menu(s):
  start=s.index('\t#copy sample songs');end=s.index('\tvar songs_with_modify_times',start)
  s=s[:start]+'\t_all_songs.clear()\n\t_discover_all_songs("res://songs/")\n\t_discover_all_songs(Constants.APPDATA_PATH + "Songs/")\n'+s[end:]
  s=s.replace('func _discover_all_songs(seek_path: String) -> void:\n\t_all_songs.clear()','func _discover_all_songs(seek_path: String) -> void:')
+ s=sub(s,'func _set_cur_playlist(songs: Array[MapInfo]) -> void:\n', 'func _set_cur_playlist(songs: Array[MapInfo]) -> void:\n\t_bg_img_loader.clear_pending()\n')
+ s=sub(s,'cover.call_deferred("set_texture", img_tex)', 'cover.texture = img_tex')
+ s=sub(s,'songs_menu.call_deferred("set_item_icon", list_idx,img_tex)', 'if list_idx >= 0 and list_idx < songs_menu.item_count: songs_menu.set_item_icon(list_idx,img_tex)')
  s=s.replace('\tif current_id.size() > 0:', '\tif song_count == 0: return\n\tif current_id.size() == 0: current_id = PackedInt32Array([0])\n\tif current_id.size() > 0:')
  s=s.replace('\tcurrent_selected = id','\tif id < 0 or id >= _currently_selected_songlist_ref.size(): return\n\tcurrent_selected = id\n\tsongs_menu.select(id)',1)
  s=s.replace('\tvar map := _currently_selected_songlist_ref[id]','\tvar map := _currently_selected_songlist_ref[id]\n\tdelete_button.text = "Delete"\n\tdelete_button.disabled = map.filepath.begins_with("res://")',1)

@@ -17,6 +17,7 @@ class FixtureMotion:
 		for side: String in ["left","right"]: available[side]=not value; revisions[side]+=1
 	func request_rumble(_side: String,_intensity: float,_duration: float) -> bool: return false
 	func is_rumbling(_side: String) -> bool: return false
+	func take_performance_status() -> Dictionary: return {}
 class OrderProbe:
 	extends Node
 	var bridge: Node

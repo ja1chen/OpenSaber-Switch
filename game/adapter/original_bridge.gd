@@ -37,6 +37,9 @@ var mode_toggle_down := false
 var recenter_mode_down := false
 var recenter_direction := "diagonal"
 var recenter_pressed := {"left":false,"right":false}
+var _spin_target: SpinBox
+var _spin_direction := 0
+var _spin_repeat_wait := 0.0
 const RECENTER_DIRECTIONS := ["diagonal","up","forward","down"]
 var tv_style = preload("res://switch_adapter/tv_style.gd").new()
 var home_browser = preload("res://switch_adapter/home_browser.gd").new()
@@ -47,6 +50,7 @@ var virtual_elbow_compensation := true
 
 var revisions := {"left": -1, "right": -1}
 var last_feedback_msec := 0
+var feedback_until_msec := 0
 var timing_diagnostics = preload("res://switch_adapter/timing_diagnostics.gd").new()
 var runtime_performance = preload("res://switch_adapter/runtime_performance.gd").new()
 var diagnostic := false
@@ -76,6 +80,10 @@ func _enter_tree() -> void:
 	_bind("ui_down", KEY_DOWN, JOY_BUTTON_DPAD_DOWN)
 	_bind("ui_left", KEY_LEFT, JOY_BUTTON_DPAD_LEFT)
 	_bind("ui_right", KEY_RIGHT, JOY_BUTTON_DPAD_RIGHT)
+	_bind_ui_stick("ui_up", JOY_AXIS_LEFT_Y, -1.0)
+	_bind_ui_stick("ui_down", JOY_AXIS_LEFT_Y, 1.0)
+	_bind_ui_stick("ui_left", JOY_AXIS_LEFT_X, -1.0)
+	_bind_ui_stick("ui_right", JOY_AXIS_LEFT_X, 1.0)
 	_bind("switch_left_recenter", KEY_Q, JOY_BUTTON_LEFT_SHOULDER)
 	_bind("switch_right_recenter", KEY_E, JOY_BUTTON_RIGHT_SHOULDER)
 	_bind("switch_pause", KEY_P, JOY_BUTTON_START)
@@ -96,6 +104,13 @@ func _bind(action: String, key: Key, button: JoyButton) -> void:
 	var b := InputEventJoypadButton.new()
 	b.button_index = button
 	InputMap.action_add_event(action,b)
+
+func _bind_ui_stick(action: String, axis: JoyAxis, direction: float) -> void:
+	InputMap.action_set_deadzone(action, 0.65)
+	var stick := InputEventJoypadMotion.new()
+	stick.axis = axis
+	stick.axis_value = direction
+	InputMap.action_add_event(action, stick)
 
 func _bind_trigger(action: String, axis: JoyAxis) -> void:
 	InputMap.action_set_deadzone(action,0.5)
@@ -143,9 +158,18 @@ func _ready() -> void:
 	feedback.position = Vector2(140,102)
 	feedback.size = Vector2(1000,54)
 	feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	feedback.add_theme_font_size_override("font_size",44)
+	feedback.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	feedback.z_index = 120
+	feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	feedback.add_theme_font_size_override("font_size",28)
 	feedback.add_theme_color_override("font_outline_color",Color.BLACK)
-	feedback.add_theme_constant_override("outline_size",7)
+	feedback.add_theme_constant_override("outline_size",4)
+	var feedback_box := StyleBoxFlat.new()
+	feedback_box.bg_color = Color("0b1119")
+	feedback_box.border_color = Color("8292a5")
+	feedback_box.set_border_width_all(2)
+	feedback_box.set_corner_radius_all(8)
+	feedback.add_theme_stylebox_override("normal", feedback_box)
 	layer.add_child(feedback)
 	control_status.position = Vector2(20,80)
 	control_status.size = Vector2(1240,36)
@@ -209,7 +233,7 @@ func _finish_setup() -> void:
 	for item in [["defaults",772.0],["apply",944.0]]:
 		var button := game.settings_panel.get_node(item[0]) as Button
 		button.position.x = item[1]
-	_flat_panel(game.settings_canvas,Rect2(80,62,1120,565))
+	_flat_panel(game.settings_canvas,Rect2(80,88,1120,565))
 	for setting in [game.settings_panel.spectator_view_control,game.settings_panel.spectator_hud_control]:
 		setting.disabled = true
 		setting.text = "Second-window " + ("view" if setting == game.settings_panel.spectator_view_control else "HUD") + ": unavailable on Switch"
@@ -227,8 +251,8 @@ func _finish_setup() -> void:
 	catalog_canvas = game.get_node("MapSourceDialogs/BeatSaver_Canvas")
 	catalog_panel = catalog_canvas.ui_control
 	online_keyboard = game.online_search_keyboard
-	_flat_panel(source_canvas,Rect2(160,48,960,570))
-	_flat_panel(catalog_canvas,Rect2(100,26,1080,600))
+	_flat_panel(source_canvas,Rect2(160,88,960,550))
+	_flat_panel(catalog_canvas,Rect2(100,88,1080,550))
 	_flat_panel(online_keyboard.get_node("OQ_UI2DCanvas_TextInput"),Rect2(320,400,640,45))
 	_flat_panel(online_keyboard.get_node("OQ_UI2DCanvas_Keyboard"),Rect2(170,450,940,180))
 	online_keyboard._keyboard.switch_text_target = online_keyboard._text_edit
@@ -260,6 +284,14 @@ func _finish_setup() -> void:
 	result_material.set_shader_parameter("background_color",tv_style.BACKGROUND)
 	result_material.set_shader_parameter("border_color",tv_style.BORDER)
 	result_mesh.material_override = result_material
+	# Keep the original result panel, score data and reveal animations while
+	# scaling the text to match the rest of the TV interface.
+	game.endscore.get_node("NameLabel").position.x = -0.875
+	game.endscore.get_node("Details").scale = Vector3.ONE * 0.68
+	game.endscore.get_node("PercentIndicator/PercentLabel").scale = Vector3.ONE * 0.68
+	game.endscore.get_node("GradeViewport/GradeLabel").add_theme_font_size_override("normal_font_size", 100)
+	for path in ["FCViewport/FCLabel", "NRViewport/NRLabel"]:
+		game.endscore.get_node(path).add_theme_font_size_override("normal_font_size", 26)
 	home_browser.configure(self)
 	menu_controls = home_browser.controls()
 	result_actions.name = "ResultActions"
@@ -268,7 +300,7 @@ func _finish_setup() -> void:
 	result_actions.add_theme_constant_override("separation",20)
 	for button in [result_repeat,result_menu]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.add_theme_font_size_override("font_size",24)
+		button.add_theme_font_size_override("font_size",18)
 		result_actions.add_child(button)
 	result_repeat.text = "Repeat"
 	result_menu.text = "Main Menu"
@@ -403,6 +435,7 @@ func _update_body(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not initialized: return
+	_update_spin_repeat(dt)
 	layer.visible = game._startup_intro.finished
 	var now_usec := Time.get_ticks_usec()
 	var wall_dt := float(now_usec - last_frame_usec) / 1000000.0 if last_frame_usec > 0 else dt
@@ -415,8 +448,8 @@ func _process(dt: float) -> void:
 		if lan_panel.visible: panel[1].visible = false
 		if game.map_source_dialogs.visible and panel[0] in [game.main_menu,game.highscore_canvas]: panel[1].visible = false
 		panel[0].viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	catalog_button.visible = game.gamestate == game.gamestate_mapselection and not game.map_source_dialogs.visible and not lan_panel.visible
-	upload_button.visible = catalog_button.visible
+	catalog_button.visible = false
+	upload_button.visible = false
 	upload_button.disabled = catalog_panel._download_active or not catalog_panel.downloading.is_empty() or catalog_panel._install_thread != null
 	catalog_button.disabled = _local_upload_busy()
 	keyboard_purpose.visible = (game.highscore_keyboard.visible or online_keyboard.visible) and not lan_panel.visible
@@ -455,16 +488,16 @@ func _process(dt: float) -> void:
 		frame_sum = 0.0
 		frame_max = 0.0
 		diagnostic_time = 0.0
-	feedback.visible = Time.get_ticks_msec() - last_feedback_msec < 1100
+	feedback.visible = Time.get_ticks_msec() < feedback_until_msec
 	flash.color.a = maxf(0.0,flash.color.a-dt*0.5)
 	var left: Dictionary = motion.side_status("left")
 	var right: Dictionary = motion.side_status("right")
-	var guide := "D-pad: songs / actions. ZL/ZR: left/right sheath (idle). Match color + arrow; dot = any direction."
+	var guide := "Left stick: songs / actions. ZL/ZR: left/right sheath (idle). Match color + arrow; dot = any direction."
 	if lan_panel.visible: guide = "Local upload: choose address, A starts only when selected. B stops upload and returns."
-	elif keyboard_purpose.visible: guide = "D-pad selects letters; A enters the selected key. Select Enter to confirm, or B to cancel."
-	elif game.map_source_dialogs.visible: guide = "Online songs: D-pad chooses list / actions; A confirms. B returns one level. Downloads can be cancelled."
+	elif keyboard_purpose.visible: guide = "Left stick selects letters; A enters the selected key. Select Enter to confirm, or B to cancel."
+	elif game.map_source_dialogs.visible: guide = "Online songs: Left stick chooses list / actions; A confirms. B returns one level. Downloads can be cancelled."
 	elif game.gamestate == game.gamestate_playing: guide = "Same color scores. Wrong direction lowers score. Wrong color / miss breaks combo. Left stick: dodge / duck."
-	elif game.gamestate == game.gamestate_paused: guide = "Y: control (%s) | X: center (%s) | B/+: resume | D-pad: select" % [{"dynamic":"Dynamic", "accel":"Accel EXP", "shoulder":"Original"}[control_mode],_recenter_direction_name()]
+	elif game.gamestate == game.gamestate_paused: guide = "Y: control (%s) | X: center (%s) | B/+: resume | Left stick: select" % [{"dynamic":"Dynamic", "accel":"Accel EXP", "shoulder":"Original"}[control_mode],_recenter_direction_name()]
 	elif game.gamestate == game.gamestate_settings: guide = "A operates selected setting; Apply saves. B cancels changes and returns."
 	elif game.gamestate == game.gamestate_mapcomplete: guide = "Result: A retries this difficulty. B returns to songs."
 	hint.text = "L/ZL: left center | R/ZR: right center | A: confirm | B: cancel | +: pause | -: diagnostics\n" + guide + "\nLeft: %s   Right: %s%s" % [left.get("status","?"),right.get("status","?")," | "+frame_text if diagnostic else ""]
@@ -556,6 +589,35 @@ func _focus_first(control: Control) -> void:
 			child.grab_focus()
 			return
 
+func _update_spin_repeat(dt: float) -> void:
+	if _spin_direction == 0: return
+	if not is_instance_valid(_spin_target) or game.gamestate != game.gamestate_settings or get_viewport().gui_get_focus_owner() != _spin_target:
+		_spin_direction = 0
+		_spin_target = null
+		return
+	_spin_repeat_wait -= minf(maxf(dt, 0.0), 0.1)
+	if _spin_repeat_wait <= 0.0:
+		_spin_target.value += _spin_direction * _spin_target.step
+		_spin_repeat_wait = 0.12
+
+func _handle_settings_spin(event: InputEvent) -> bool:
+	if not event is InputEventJoypadMotion or event.axis != JOY_AXIS_LEFT_X: return false
+	if absf(event.axis_value) <= 0.25:
+		_spin_direction = 0
+		_spin_target = null
+		return false
+	if game.gamestate != game.gamestate_settings: return false
+	var focused := get_viewport().gui_get_focus_owner()
+	if not focused is SpinBox or not game.settings_panel.is_ancestor_of(focused): return false
+	if absf(event.axis_value) >= 0.65:
+		var direction := 1 if event.axis_value > 0.0 else -1
+		if _spin_target != focused or _spin_direction != direction:
+			_spin_target = focused
+			_spin_direction = direction
+			_spin_repeat_wait = 0.45
+			_spin_target.value += direction * _spin_target.step
+	return true
+
 func _input(event: InputEvent) -> void:
 	if not initialized: return
 	if not game._startup_intro.finished:
@@ -563,6 +625,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if game._map_start_in_progress:
 		if event.is_action_pressed("ui_cancel"): game._render_preparation.cancel()
+		get_viewport().set_input_as_handled()
+		return
+	if _handle_settings_spin(event):
 		get_viewport().set_input_as_handled()
 		return
 	if home_browser.handle_input(event):
@@ -622,10 +687,10 @@ func _input(event: InputEvent) -> void:
 				game.menu.diff_menu.grab_focus()
 				get_viewport().set_input_as_handled()
 			elif focused == game.menu.diff_menu:
-				game.menu.get_node("Play_Button").grab_focus()
+				game.menu._on_Play_Button_pressed()
 				get_viewport().set_input_as_handled()
 	elif game.gamestate == game.gamestate_mapselection and not game.highscore_keyboard.visible and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
-		if online_keyboard.visible or lan_panel.visible: return # Nested controls own their focus.
+		if online_keyboard.visible or lan_panel.visible or game.menu.playlist_selector.get_popup().visible: return # Nested controls own their focus.
 		var controls: Array[Control] = menu_controls
 		if game.map_source_dialogs.visible:
 			controls = []
@@ -705,8 +770,7 @@ func _cancel() -> void:
 		if catalog_canvas.visible: catalog_panel._on_CloseButton_pressed()
 		else:
 			game.show_MapSourceDialogs(false)
-			catalog_button.show()
-			catalog_button.grab_focus()
+			game.menu.songs_menu.grab_focus()
 		return
 	# B first dismisses an active original dropdown/color popup, not the whole menu.
 	for control in layer.find_children("*","Control",true,false):
@@ -731,16 +795,31 @@ func _cancel() -> void:
 
 func can_start() -> bool:
 	if not Engine.has_singleton("NXMotion"): return true # Host regression does not synthesize device motion.
-	motion.request_recenter() # Sample now, never wait for stationary controllers.
-	if motion.is_ready("left") and motion.is_ready("right"): return true
-	cut_feedback("Waiting for valid Joy-Con tracking (no stillness required)",0,false)
+	return _can_start_motion(motion)
+
+func _can_start_motion(source: Object) -> bool:
+	source.request_recenter() # Refresh topology now; do not require stillness.
+	var problem := start_block_reason(source._motion_state.npads, source.is_ready("left"), source.is_ready("right"))
+	if problem.is_empty(): return true
+	cut_feedback(problem,0,false)
+	feedback_until_msec = Time.get_ticks_msec() + 4000
+	feedback.show()
 	return false
+
+func start_block_reason(npads: Array, left_ready: bool, right_ready: bool) -> String:
+	for pad in npads:
+		if pad is Dictionary and pad.get("style", "") == "Handheld" and (pad.get("connected", false) or pad.get("left_connected", false) or pad.get("right_connected", false)):
+			return "Detach both Joy-Con from the console before starting"
+	if not left_ready or not right_ready:
+		return "Connect and detach both Joy-Con; wait for tracking"
+	return ""
 
 func cut_feedback(kind: String, points: int, success: bool) -> void:
 	feedback.text = kind + ("  +%d" % points if points > 0 else "")
 	feedback.modulate = Color(0.35,1,0.5) if success else Color(1,0.35,0.25)
 	if kind == "OFF-ARROW": feedback.modulate = Color(1,0.8,0.25)
 	last_feedback_msec = Time.get_ticks_msec()
+	feedback_until_msec = last_feedback_msec + 1100
 	flash.color = Color(feedback.modulate.r,feedback.modulate.g,feedback.modulate.b,0.07)
 
 func timing_begin() -> void:

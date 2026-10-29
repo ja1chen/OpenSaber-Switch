@@ -87,8 +87,8 @@ func apply_to_game(game: Node, catalog: Control) -> void:
 	if base_font == null: base_font = game.get_node("SwitchAdapter").hint.get_theme_font("font")
 	mesh.font = _wrap(base_font, "results")
 	# The upstream 4 px TextMesh loses dense CJK strokes. Tessellate at 32 px
-	# at a readable 2x title size; all other result fields remain unchanged.
+	# at a TV-sized result title while keeping the dense CJK strokes legible.
 	if mesh.font_size < 32:
-		mesh.pixel_size *= float(mesh.font_size) / 16.0
+		mesh.pixel_size *= float(mesh.font_size) / 24.0
 		mesh.font_size = 32
 	title.mesh = mesh

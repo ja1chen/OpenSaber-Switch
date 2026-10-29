@@ -19,14 +19,14 @@ func run() -> void:
  bridge=game.get_node("SwitchAdapter")
  check(bridge.control_mode=="dynamic","default dynamic")
  check(bridge.motion.gyro_pose_enabled,"relative gyro pose defaults on")
- await tap(JOY_BUTTON_Y);check(bridge.motion.gyro_pose_enabled and bridge.recenter_direction=="diagonal","physical X ignored in song menu")
+ await tap(JOY_BUTTON_Y);check(bridge.motion.gyro_pose_enabled and bridge.recenter_direction=="diagonal","physical X does not change center in menu")
  check(not FileAccess.file_exists("res://switch_adapter/control_mode_panel.gd"),"mode dialog removed from actual PCK")
  var actions: Array[String]=[]
  for action in InputMap.get_actions():
   for event in InputMap.action_get_events(action):
    if event is InputEventJoypadButton and event.button_index==JOY_BUTTON_X: actions.append(action)
  check(actions==["ui_colorpicker_delete_preset","switch_control_mode"],"only built-in color-picker preset action shares Y; game handler consumes playing/paused")
- await tap(JOY_BUTTON_X);check(bridge.control_mode=="dynamic","Y ignored in song menu")
+ check(bridge.control_mode=="dynamic","Y does not change control mode in song menu")
  check(not bridge.hint.visible,"menu hint hidden")
  bridge.open_catalog_sources();await frames();await tap(JOY_BUTTON_X);check(bridge.control_mode=="dynamic","Y ignored online")
  game.show_MapSourceDialogs(false)
