@@ -114,6 +114,10 @@ func run() -> void:
 	game._on_song_ended(); await frames()
 	check(game.gamestate == game.gamestate_mapcomplete,"new record goes directly to results")
 	check(bridge.result_repeat.is_visible_in_tree() and root.gui_get_focus_owner()==bridge.result_repeat,"Repeat available after record save")
+	var result_title: TextMesh = game.endscore.get_node("NameLabel").mesh
+	check(result_title.font_size >= 32 and result_title.font.has_char("龍".unicode_at(0)), "compact result title retains full-resolution CJK font")
+	check(game.endscore.get_node("Details").scale.x < 1.0 and game.endscore.get_node("PercentIndicator/PercentLabel").scale.x < 1.0, "score and percentage text use compact scale")
+	check(game.endscore.get_node("GradeViewport/GradeLabel").get_theme_font_size("normal_font_size") < 160 and bridge.result_repeat.get_theme_font_size("font_size") <= 20, "grade and action fonts are reduced")
 	check(not game.name_selector_canvas.ui_control.is_visible_in_tree(),"record name buttons hidden")
 	check(not game.highscore_keyboard.visible and not bridge.keyboard_purpose.visible,"record keyboard and prompt hidden")
 	for panel in bridge.panels:

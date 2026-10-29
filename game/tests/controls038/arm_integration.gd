@@ -6,7 +6,6 @@ class FixtureMotion:
 	var poses := {"left":Basis.IDENTITY,"right":Basis.IDENTITY}
 	var revisions := {"left":1,"right":1}
 	var available := {"left":true,"right":true}
-	func take_performance_status() -> Dictionary: return {}
 	func get_pose(side: String) -> Basis: return poses[side]
 	func side_status(side: String) -> Dictionary: return {"ready":available[side],"revision":revisions[side],"status":"TEST"}
 	func request_recenter(side: String = "") -> Dictionary:
@@ -18,6 +17,7 @@ class FixtureMotion:
 		for side: String in ["left","right"]: available[side]=not value; revisions[side]+=1
 	func request_rumble(_side: String,_intensity: float,_duration: float) -> bool: return false
 	func is_rumbling(_side: String) -> bool: return false
+	func take_performance_status() -> Dictionary: return {}
 class OrderProbe:
 	extends Node
 	var bridge: Node

@@ -2,7 +2,11 @@ extends Node
 const CoverPolicy = preload("res://switch_adapter/cover_policy.gd")
 var _queue: Array = []
 var _cache: Dictionary = {}
+func clear_pending() -> void:
+	_queue.clear()
+
 func load_texture(path: String, callback: Callable, main: bool, index: int) -> void:
+	if main: _queue = _queue.filter(func(item: Array) -> bool: return not item[2])
 	_queue.append([path, callback, main, index])
 func _process(_dt: float) -> void:
 	if _queue.is_empty(): return

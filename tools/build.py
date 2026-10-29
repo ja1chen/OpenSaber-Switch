@@ -51,7 +51,7 @@ def verify_test_result(name, text):
     result=json.loads(lines[0])
     v.require(not result.get("failures"),"Test assertion failures: "+name)
     if name=="dependency_delta":
-        v.require(len(result.get("scripts_loaded",[]))==28,"Incomplete dependency delta check")
+        v.require(len(result.get("scripts_loaded",[]))==29,"Incomplete dependency delta check")
     else:
         v.require(result.get("checks",0)>0,"No checks executed: "+name)
     return result
