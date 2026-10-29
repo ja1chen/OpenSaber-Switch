@@ -36,6 +36,8 @@ var _cancel_button: Button
 	label.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	label.position = Vector2(20, 784)
 	label.size = Vector2(1496, 76)
+	mode_button.position.x = 244
+	mode_button.size.x = 400
 	item_list.offset_bottom = -184
 	$source.hide()
 	$song_data.offset_bottom = -184
@@ -55,10 +57,23 @@ var _cancel_button: Button
         s=s.replace('https://beatsaver.com/api/','https://api.beatsaver.com/')
         # Only our policy can build API request URLs, including encoded query.
         start=s.index('\tmatch req.type:'); end=s.index('\nfunc _add_to_back_stack',start)
-        s=s[:start]+'''	mode_button.text = req.data if req.type != "uploader" else "Uploader"
+        s=s[:start]+'''	mode_button.text = "Refresh popular" if req.type == "list" else "Show popular"
+	mode_button.tooltip_text = "Reload popular songs" if req.type == "list" else "Return to popular songs"
+	label.text = "Loading popular songs..." if req.type == "list" else "Loading results..."
+	label.visible = true
 	var url := CatalogPolicy.request_url(req.type, req.page, req.data)
 	httpreq.request(url)
 '''+s[end:]
+        s=func(s,'_on_mode_button_up','''func _on_mode_button_up() -> void:
+	if prev_request == null or prev_request.type != "list" or prev_request.data != "plays":
+		_add_to_back_stack(prev_request)
+	current_list = 0
+	prev_request = BeatSaverRequest.new()
+	prev_request.page = 0
+	prev_request.type = "list"
+	prev_request.data = "plays"
+	update_list(prev_request)
+''')
         s=s.replace('if item_selected >= 0 && song_data.size():','if item_selected >= 0 and item_selected < song_data.size():')
         s=func(s,'_on_HTTPRequest_request_completed','''func _on_HTTPRequest_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result == 0 and response_code == 200:

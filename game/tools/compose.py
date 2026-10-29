@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.42-home2'
+GAME_VERSION='0.3.45-start1'
 assert 0 < len(GAME_VERSION.encode('utf-8')) < 16, 'Game version must fit the Switch NACP version field'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
@@ -300,6 +300,12 @@ edit('game/Settings.gd',center_wall_settings)
 def center_wall_panel(s):
  s=sub(s,'@onready var bombs_enabled_control :=', '@onready var hide_center_walls_control := $ScrollContainer/VBox/hide_center_walls as CheckButton\n@onready var bombs_enabled_control :=')
  s=sub(s,'\tbombs_enabled_control.button_pressed = Settings.bombs_enabled','\tbombs_enabled_control.button_pressed = Settings.bombs_enabled\n\thide_center_walls_control.set_pressed_no_signal(Settings.hide_center_walls)')
+ s=func(s,'_restore_defaults','''func _restore_defaults() -> void:
+\t# Keep defaults pending like other edits; Apply saves, B/L/R can discard.
+\tfor key in Settings.default_values:
+\t\tSettings.set(key, Settings.default_values[key])
+\tset_controls_from_settings()
+''')
  return s+'''
 func _on_hide_center_walls_toggled(button_pressed: bool) -> void:
 \tSettings.hide_center_walls = button_pressed

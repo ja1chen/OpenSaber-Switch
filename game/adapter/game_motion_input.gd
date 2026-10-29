@@ -204,6 +204,43 @@ func request_recenter(side: String = "") -> Dictionary:
 	return result
 
 
+## Refresh connection and tracking state without changing either hand's neutral.
+func refresh_controller_status() -> void:
+	_initialize_adapter()
+	_poll_motion()
+
+
+## Small, bounded connection-only record for diagnosing a failed or degraded
+## song start. It never contains motion samples, positions, songs or settings.
+func record_start_diagnostic(outcome: String) -> bool:
+	var pads: Array[Dictionary] = []
+	for value: Variant in _motion_state.npads:
+		if not value is Dictionary: continue
+		var pad: Dictionary = value
+		pads.append({"npad_id":pad.get("npad_id",-1), "style":pad.get("style",""),
+			"connected":bool(pad.get("connected",false)),
+			"left_connected":bool(pad.get("left_connected",false)),
+			"right_connected":bool(pad.get("right_connected",false))})
+	var hands := {}
+	for side: String in SIDES:
+		var status := side_status(side)
+		hands[side] = {"ready":status.get("ready",false), "status":status.get("status",""),
+			"reason":status.get("reason",""), "stream_status":status.get("stream_status",""),
+			"tracking_state":_pose_tracker.status(side).get("state","")}
+	var directory := "user://OpenSaber/Diagnostics"
+	if DirAccess.make_dir_recursive_absolute(directory) != OK: return false
+	var file := FileAccess.open(directory.path_join("start-latest.json"), FileAccess.WRITE)
+	if file == null: return false
+	file.store_string(JSON.stringify({"schema":1, "game_version":ProjectSettings.get_setting("application/config/version","unknown"),
+		"saved_utc":Time.get_datetime_string_from_system(true), "outcome":outcome,
+		"backend_status":_motion_state.backend_status, "pause_reasons":_pause_reasons.keys(),
+		"npads":pads, "hands":hands}) + "\n")
+	file.flush()
+	var ok := file.get_error() == OK
+	file.close()
+	return ok
+
+
 func get_pose(side: String) -> Basis:
 	if not _initialized or not side in SIDES or not _pause_reasons.is_empty():
 		return INVALID_POSE

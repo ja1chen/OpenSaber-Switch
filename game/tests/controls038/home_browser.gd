@@ -10,8 +10,25 @@ class FakeMotion:
 	var _motion_state = {"npads": []}
 	var left := true
 	var right := true
-	func request_recenter() -> Dictionary: return {}
+	func refresh_controller_status() -> void: pass
 	func is_ready(side: String) -> bool: return left if side == "left" else right
+class FixtureMotion:
+	extends "res://switch_adapter/game_motion_input.gd"
+	var fixture := {}
+	func _read_backend_snapshot() -> Dictionary: return fixture
+	func save_motion_diagnostics(_reason: String = "manual") -> Dictionary:
+		return {"ok":true,"skipped":true}
+func fixture_sensor(side: String, ready: bool, number: int) -> Dictionary:
+	return {"id":side,"side":side,"npad_id":0,"generation":1,"style":"JoyDual",
+		"connected":true,"started":ready,"fresh":ready,"valid":ready,"age_ms":0,
+		"status":"LIVE" if ready else "WAITING_FOR_SAMPLE","sampling_number":number,
+		"direction":Basis.IDENTITY,"gyro_native":Vector3.ZERO,"angle_native":Vector3.ZERO,
+		"accel_native":Vector3.UP,"direction_raw9":PackedFloat32Array([1,0,0,0,1,0,0,0,1]),
+		"private_test_marker":"DO_NOT_CAPTURE"}
+func fixture_snapshot(right_ready: bool = true) -> Dictionary:
+	return {"available":true,"api_version":1,
+		"npads":[{"npad_id":0,"style":"JoyDual","connected":true,"left_connected":true,"right_connected":true,"private_test_marker":"DO_NOT_CAPTURE"}],
+		"sensors":[fixture_sensor("left",true,10),fixture_sensor("right",right_ready,10)]}
 func check(ok: bool, label: String) -> void:
 	checks += 1
 	if not ok: failures.append(label); push_error(label)
@@ -45,33 +62,76 @@ func run() -> void:
 	await frames()
 	check(browser.tabs.size() == 3 and browser.current_tab() == 0 and browser.toolbar.visible, "songs tab visible on entry")
 	check(not menu.get_node("Play_Button").visible and not bridge.upload_button.visible and not menu.get_node("Exit_Button").visible, "play upload exit hidden")
-	check(menu.get_node("LoadPlaylists_Button").text.contains("X") and menu.delete_button.text.contains("Y") and browser.action_hint.text.contains("Cancel"), "refresh delete and confirm hints visible")
+	check(menu.get_node("LoadPlaylists_Button").text.contains("X") and menu.delete_button.text.contains("Y") and browser.cancel_hint.text == "Cancel", "refresh delete and confirm hints visible")
 	check(browser.tab_key_left.text == "L" and browser.tab_key_right.text == "R", "shoulder keys flank tabs")
-	check(browser.footer.is_visible_in_tree() and browser.stick_icon.is_visible_in_tree() and browser.stick_hint.is_visible_in_tree() and browser.stick_icon.get_global_rect().end.x < browser.stick_hint.get_global_rect().position.x and browser.stick_hint.get_global_rect().end.x <= browser.action_hint.get_global_rect().position.x, "shared footer places stick icon near instructions and A/B")
+	check(browser.footer.is_visible_in_tree() and browser.stick_icon.is_visible_in_tree() and browser.stick_hint.is_visible_in_tree() and browser.vertical_icon.is_visible_in_tree() and browser.horizontal_icon.is_visible_in_tree() and browser.accept_icon.is_visible_in_tree() and browser.cancel_icon.is_visible_in_tree(), "shared footer displays stick, arrow and A/B icons")
 	check(browser.version_label.get_global_rect().position.x < 40 and browser.version_label.text == menu.get_node("version").text, "version is at bottom left")
-	check(browser.stick_icon.get_global_rect().position.x >= 900 and browser.action_hint.get_global_rect().end.x <= 1240, "controller hints stay outside the central stage")
+	check(browser.stick_icon.get_global_rect().position.x >= 900 and browser.cancel_hint.get_global_rect().end.x <= 1240, "controller hints stay outside the central stage")
 	var has_footer_panel := false
 	for child in browser.footer.get_children():
 		if child is Panel: has_footer_panel = true
 	check(not has_footer_panel, "footer draws directly over the stage without a background panel")
-	for label in [browser.stick_hint, browser.action_hint, browser.settings_note]:
-		var font: Font = label.get_theme_font("font")
-		var font_size: int = label.get_theme_font_size("font_size")
-		var samples: Array = [label.text]
-		if label == browser.stick_hint: samples = ["↑↓ Songs  ↔ Pages", "↑↓ Diff  ↔ Actions", "↑↓ Select  ↔ Actions", "↑↓ Select  ↔ Adjust", "↑↓↔ Navigate"]
-		if label == browser.settings_note: samples = ["Apply saves · L/R cancels"]
-		for sample: String in samples:
-			check(font.get_string_size(sample, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= label.size.x, "footer text fits its bounds: " + sample)
+	check(browser.vertical_icon.kind == "vertical" and browser.horizontal_icon.kind == "horizontal" and browser.accept_icon.kind == "A" and browser.cancel_icon.kind == "B", "direction and A/B symbols use drawn geometry")
+	for sample in [["Songs","Pages","OK","Cancel"],["Diff","Actions","OK","Cancel"],["Select","Actions","OK","Cancel"],["Select","Adjust","OK","Cancel"],["Songs","Pages","Actions","Back"],["","Navigate","OK","Cancel"]]:
+		browser._set_footer_hints(sample[0],sample[1],sample[2],sample[3])
+		check(browser.cancel_hint.get_global_rect().end.x <= 1240, "footer fits for " + str(sample))
+		var ordered := [browser.stick_icon,browser.vertical_icon,browser.stick_hint,browser.horizontal_icon,browser.page_hint,browser.accept_icon,browser.action_hint,browser.cancel_icon,browser.cancel_hint]
+		var no_overlap := true
+		for i in range(1, ordered.size()):
+			if ordered[i-1].get_global_rect().end.x > ordered[i].get_global_rect().position.x: no_overlap = false
+		check(no_overlap, "footer symbols and labels do not overlap")
+		for label in [browser.stick_hint,browser.page_hint,browser.action_hint,browser.cancel_hint]:
+			var font: Font = label.get_theme_font("font")
+			check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x, "footer label is not clipped: " + label.text)
+			check(label.text.to_ascii_buffer().get_string_from_ascii() == label.text, "footer label uses portable ASCII")
 	var fake := FakeMotion.new()
 	fake._motion_state.npads = [{"style":"Handheld","connected":true}]
 	check(not bridge._can_start_motion(fake) and bridge.feedback.visible and bridge.feedback.z_index > 100 and bridge.feedback.text.contains("Detach"), "handheld blocks start and shows unobscured warning")
 	check(bridge.feedback_until_msec - Time.get_ticks_msec() > 3000, "start warning remains readable")
 	await shot("warning")
-	fake._motion_state.npads = [{"style":"JoyDual","connected":true}]
+	fake._motion_state.npads = [{"style":"JoyDual","connected":true,"left_connected":true,"right_connected":true}]
 	fake.right = false
-	check(not bridge._can_start_motion(fake), "missing right tracking blocks start")
+	check(bridge._can_start_motion(fake), "connected detached pair can start while tracking is pending")
 	fake.right = true
 	check(bridge._can_start_motion(fake), "detached dual ready permits start")
+	var fixture := FixtureMotion.new()
+	fixture.fixture = fixture_snapshot()
+	root.add_child(fixture); await frames()
+	check(fixture.is_ready("left") and fixture.is_ready("right"), "real adapter maps two live detached hands")
+	var left_neutral: int = fixture.side_status("left").neutral_revision
+	var right_neutral: int = fixture.side_status("right").neutral_revision
+	check(bridge._can_start_motion(fixture), "live fixture passes the real start guard")
+	check(fixture.side_status("left").neutral_revision == left_neutral and fixture.side_status("right").neutral_revision == right_neutral, "checking start does not recenter either hand")
+	fixture.fixture = fixture_snapshot(false)
+	check(bridge._can_start_motion(fixture) and fixture.is_ready("left") and not fixture.is_ready("right"), "connected pair starts even if one actual adapter stream is waiting")
+	var original_motion = bridge.motion
+	var original_state = game.gamestate
+	var original_previous_state = bridge.previous_state
+	bridge.motion = fixture; game.gamestate = game.gamestate_playing; bridge.previous_state = game.gamestate_playing
+	bridge._process(0.016)
+	bridge._physics_process(0.016)
+	check(bridge.control_status.visible and bridge.control_status.text.contains("R"), "gameplay warns which hand is still waiting for tracking")
+	check(not game.right_controller.get_meta("switch_pose_valid",true), "an untracked hand cannot produce a valid cut")
+	bridge.motion = original_motion; game.gamestate = original_state; bridge.previous_state = original_previous_state
+	var start_diagnostic := FileAccess.get_file_as_string("user://OpenSaber/Diagnostics/start-latest.json")
+	var start_record: Variant = JSON.parse_string(start_diagnostic)
+	check(start_record is Dictionary and start_record.outcome == "tracking_pending" and start_record.hands.right.stream_status == "WAITING_FOR_SAMPLE", "degraded start records the actual tracking state")
+	check(not start_diagnostic.contains("DO_NOT_CAPTURE") and not start_diagnostic.contains("gyro_native") and not start_diagnostic.contains("angle_native"), "start diagnostic excludes samples and unrelated fields")
+	fixture.fixture = fixture_snapshot()
+	fixture.fixture.sensors[1].sampling_number = 11
+	fixture.refresh_controller_status()
+	check(fixture.is_ready("right") and fixture.side_status("right").neutral_revision > right_neutral, "waiting hand automatically recovers on a real valid sample")
+	fixture.fixture = fixture_snapshot(false)
+	fixture.fixture.npads[0].right_connected = false
+	bridge._start_retry_reason = ""; bridge._start_retry_until_msec = 0; bridge._start_override_until_msec = 0
+	check(not bridge._can_start_motion(fixture) and bridge.feedback.text.contains("A again"), "a physically missing hand first shows a retry warning")
+	await shot("retry-warning")
+	check(bridge._can_start_motion(fixture) and bridge._can_start_motion(fixture), "explicit retry permits the subsequent song-start checks")
+	fixture.fixture.npads = [{"style":"Handheld","connected":true}]
+	check(not bridge._can_start_motion(fixture), "a retry never overrides the attached Handheld guard")
+	fixture.fixture = {"available":true,"api_version":1,"npads":[{"style":"JoyLeft","connected":true},{"style":"JoyRight","connected":true}],"sensors":[]}
+	check(bridge._can_start_motion(fixture), "separate connected Joy-Con pads also start while sensors initialize")
+	fixture.queue_free()
 	bridge.feedback_until_msec = 0; await frames()
 	await shot("songs")
 	var original = menu._all_songs.duplicate()
@@ -141,8 +201,10 @@ func run() -> void:
 	bridge.catalog_panel.item_list.grab_focus(); await frames()
 	var catalog_focus := root.gui_get_focus_owner()
 	await stick(JOY_AXIS_LEFT_X, 0.9)
-	check(root.gui_get_focus_owner() != catalog_focus, "left stick moves through online actions")
+	check(root.gui_get_focus_owner() == catalog_focus, "online list keeps focus while paging")
 	await stick(JOY_AXIS_LEFT_X, 0)
+	await tap(JOY_BUTTON_B)
+	check(root.gui_get_focus_owner() == bridge.catalog_panel.get_node("search"), "A reaches online actions when no valid song is selected")
 	await tap(JOY_BUTTON_A)
 	check(not bridge.catalog_canvas.visible and browser.current_tab() == 1, "B returns from catalog to sources")
 	await tap(JOY_BUTTON_A); check(browser.current_tab() == 0 and root.gui_get_focus_owner() == menu.songs_menu, "B returns from online to song focus")
@@ -150,6 +212,7 @@ func run() -> void:
 	await tap(JOY_BUTTON_RIGHT_SHOULDER); check(browser.current_tab() == 2 and game.gamestate == game.gamestate_settings, "R opens settings tab")
 	await frames()
 	check(browser.toolbar.visible and browser._tab_style_index == 2 and browser.tabs[2].is_visible_in_tree() and browser.footer.visible, "settings page displays active top tab and shared footer")
+	check(browser.settings_note.text == "Apply saves | L/R cancels" and browser.settings_note.get_theme_font("font").get_string_size(browser.settings_note.text, HORIZONTAL_ALIGNMENT_LEFT, -1, browser.settings_note.get_theme_font_size("font_size")).x <= browser.settings_note.size.x, "ASCII settings guidance is readable")
 	await shot("settings")
 	var slider: HSlider = game.settings_panel.audio_master_control
 	slider.value = 0.5; slider.grab_focus(); await frames()

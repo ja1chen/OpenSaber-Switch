@@ -12,7 +12,7 @@ func check(value: bool, label: String) -> void:
 func _run() -> void:
 	var game = load("res://game/BeepSaber_Game.tscn").instantiate()
 	root.add_child(game)
-	await create_timer(0.8).timeout
+	while not game._startup_intro.finished: await process_frame
 	var settings = root.get_node("Settings")
 	var original := {}
 	for key in settings.default_values: original[key] = settings.get(key)
@@ -74,6 +74,15 @@ func _run() -> void:
 	for key in original: settings.set(key,original[key])
 	settings.reload()
 	for key in changed: check(settings.get(key)==changed[key],"setting survives save/reload: "+key)
+	var saved_bytes := FileAccess.get_file_as_bytes("user://config.ini")
+	panel._restore_defaults()
+	await process_frame
+	await process_frame
+	check(FileAccess.get_file_as_bytes("user://config.ini") == saved_bytes, "restoring defaults does not write the saved configuration")
+	for key in settings.default_values:
+		check(settings.get(key)==settings.default_values[key], "pending default applied: "+key)
+	settings.reload()
+	for key in changed: check(settings.get(key)==changed[key], "reload cancels pending default: "+key)
 	settings.saber_visual=1
 	await process_frame
 	await process_frame

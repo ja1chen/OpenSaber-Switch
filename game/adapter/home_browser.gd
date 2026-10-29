@@ -10,16 +10,30 @@ var tab_key_left := Label.new()
 var tab_key_right := Label.new()
 var action_hint := Label.new()
 var stick_hint := Label.new()
+var page_hint := Label.new()
+var cancel_hint := Label.new()
 var footer := Control.new()
 var version_label := Label.new()
 var settings_note := Label.new()
-var stick_icon = preload("res://switch_adapter/left_stick_icon.gd").new()
+const FooterIcon = preload("res://switch_adapter/left_stick_icon.gd")
+var stick_icon = FooterIcon.new()
+var vertical_icon = FooterIcon.new()
+var horizontal_icon = FooterIcon.new()
+var accept_icon = FooterIcon.new()
+var cancel_icon = FooterIcon.new()
+var _footer_hint_key := ""
 var _tab_style_index := -1
 var _shortcuts_down := {JOY_BUTTON_Y: false, JOY_BUTTON_X: false}
 var _axis_latched := {JOY_AXIS_LEFT_X: false, JOY_AXIS_LEFT_Y: false}
 var _shoulder_down := {JOY_BUTTON_LEFT_SHOULDER: false, JOY_BUTTON_RIGHT_SHOULDER: false}
 var _was_available := false
 var _last_page_state := ""
+var _online_pending_index := -1
+var _online_pending_count := 0
+var _online_pending_selection := -1
+var _online_pending_request: RefCounted
+var _settings_repeat_direction := 0
+var _settings_repeat_wait := 0.0
 
 func configure(owner_bridge: Node) -> void:
 	bridge = owner_bridge
@@ -127,29 +141,27 @@ func configure(owner_bridge: Node) -> void:
 	stick_icon.size = Vector2(26, 26)
 	stick_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	footer.add_child(stick_icon)
-	stick_hint.name = "LeftStickHint"
-	stick_hint.position = Vector2(931, 12)
-	stick_hint.size = Vector2(150, 28)
-	stick_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	stick_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	stick_hint.add_theme_font_size_override("font_size", 14)
-	stick_hint.add_theme_color_override("font_color", Color("aebdcb"))
-	stick_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	footer.add_child(stick_hint)
-	action_hint.name = "HomeConfirmCancel"
-	action_hint.position = Vector2(1081, 12)
-	action_hint.size = Vector2(157, 28)
-	action_hint.text = "Ⓐ OK  Ⓑ Cancel"
-	action_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	action_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	action_hint.add_theme_font_size_override("font_size", 14)
-	action_hint.add_theme_color_override("font_color", Color("eef4fa"))
-	action_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	footer.add_child(action_hint)
+	for item in [[vertical_icon,"vertical",Vector2(12,18)], [horizontal_icon,"horizontal",Vector2(14,18)], [accept_icon,"A",Vector2(18,18)], [cancel_icon,"B",Vector2(18,18)]]:
+		var icon: Control = item[0]
+		icon.set("kind", item[1])
+		icon.size = item[2]
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		footer.add_child(icon)
+	for item in [[stick_hint,"LeftStickHint"], [page_hint,"LeftStickPageHint"], [action_hint,"HomeConfirmHint"], [cancel_hint,"HomeCancelHint"]]:
+		var label: Label = item[0]
+		label.name = item[1]
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		label.add_theme_font_size_override("font_size", 14)
+		label.add_theme_color_override("font_color", Color("aebdcb") if label in [stick_hint,page_hint] else Color("eef4fa"))
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		footer.add_child(label)
 	# Outlines retain legibility over the stage without an opaque strip.
-	for label in [version_label, settings_note, stick_hint, action_hint]:
+	for label in [version_label, settings_note, stick_hint, page_hint, action_hint, cancel_hint]:
 		label.add_theme_color_override("font_outline_color", Color.BLACK)
 		label.add_theme_constant_override("outline_size", 3)
+	bridge.catalog_panel.httpreq.request_completed.connect(_online_request_completed)
+	bridge.catalog_panel.item_list.focus_exited.connect(_cancel_pending_online_selection)
 	_refresh()
 
 func _place(control: Control, screen: Rect2) -> void:
@@ -163,6 +175,32 @@ func _place(control: Control, screen: Rect2) -> void:
 func _home(control: Control, bounds: Rect2) -> void:
 	_place(control,Rect2(Vector2(292,104)+bounds.position,bounds.size))
 
+func _place_hint_label(label: Label, x: float) -> float:
+	var font := label.get_theme_font("font")
+	var font_size := label.get_theme_font_size("font_size")
+	var width := ceilf(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + 4.0
+	label.position = Vector2(x, 12)
+	label.size = Vector2(width, 28)
+	return x + width
+
+func _set_footer_hints(vertical: String, horizontal: String, confirm: String, cancel: String) -> void:
+	var key := "|".join([vertical,horizontal,confirm,cancel])
+	if key == _footer_hint_key: return
+	_footer_hint_key = key
+	stick_hint.text = vertical
+	page_hint.text = horizontal
+	action_hint.text = confirm
+	cancel_hint.text = cancel
+	var x := 931.0
+	vertical_icon.position = Vector2(x, 17); x += 14.0
+	x = _place_hint_label(stick_hint, x) + 5.0
+	horizontal_icon.position = Vector2(x, 17); x += 16.0
+	x = _place_hint_label(page_hint, x) + 7.0
+	accept_icon.position = Vector2(x, 17); x += 20.0
+	x = _place_hint_label(action_hint, x) + 5.0
+	cancel_icon.position = Vector2(x, 17); x += 20.0
+	_place_hint_label(cancel_hint, x)
+
 func controls() -> Array[Control]:
 	return [menu.get_node("Search_Button"),menu.playlist_selector,menu.songs_menu,menu.diff_menu,
 		menu.get_node("LoadPlaylists_Button"),menu.delete_button]
@@ -173,21 +211,31 @@ func _home_visible() -> bool:
 func available() -> bool:
 	return _home_visible() and not bridge.game._map_start_in_progress and not bridge.game.highscore_keyboard.visible and not menu.playlist_selector.get_popup().visible
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if menu == null: return
+	if _settings_repeat_direction != 0:
+		if not _settings_available():
+			_settings_repeat_direction = 0
+		else:
+			_settings_repeat_wait -= minf(maxf(delta, 0.0), 0.1)
+			if _settings_repeat_wait <= 0.0:
+				_settings_step(_settings_repeat_direction)
+				_settings_repeat_wait = 0.16
 	toolbar.visible = _tabs_visible()
 	footer.visible = toolbar.visible
 	if toolbar.visible:
 		var current := current_tab()
 		version_label.text = menu.get_node("version").text
-		settings_note.text = "Apply saves · L/R cancels" if current == 2 else ""
+		settings_note.text = "Apply saves | L/R cancels" if current == 2 else ""
 		var focused := get_viewport().gui_get_focus_owner()
 		if current == 0 and not bridge.game.highscore_keyboard.visible and not menu.playlist_selector.get_popup().visible:
-			if focused == menu.songs_menu: stick_hint.text = "↑↓ Songs  ↔ Pages"
-			elif focused == menu.diff_menu: stick_hint.text = "↑↓ Diff  ↔ Actions"
-			else: stick_hint.text = "↑↓ Select  ↔ Actions"
-		elif current == 2: stick_hint.text = "↑↓ Select  ↔ Adjust"
-		else: stick_hint.text = "↑↓↔ Navigate"
+			if focused == menu.songs_menu: _set_footer_hints("Songs", "Pages", "OK", "Cancel")
+			elif focused == menu.diff_menu: _set_footer_hints("Diff", "Actions", "OK", "Cancel")
+			else: _set_footer_hints("Select", "Actions", "OK", "Cancel")
+		elif current == 1 and _catalog_available() and focused == bridge.catalog_panel.item_list:
+			_set_footer_hints("Songs", "Pages", "Actions", "Back")
+		elif current == 2: _set_footer_hints("Select", "Adjust", "OK", "Cancel")
+		else: _set_footer_hints("", "Navigate", "OK", "Cancel")
 		if current != _tab_style_index: _refresh_tab_style()
 	var active := available()
 	if active and not _was_available:
@@ -201,7 +249,9 @@ func _process(_delta: float) -> void:
 	_refresh()
 
 func page_size() -> int:
-	var list: ItemList = menu.songs_menu
+	return _list_page_size(menu.songs_menu)
+
+func _list_page_size(list: ItemList) -> int:
 	var pitch := float(list.fixed_icon_size.y+list.get_theme_constant("v_separation"))
 	if list.item_count>1:
 		var distance := list.get_item_rect(1,false).position.y-list.get_item_rect(0,false).position.y
@@ -294,6 +344,125 @@ func select_tab(target: int) -> void:
 	else:
 		menu.songs_menu.grab_focus()
 
+func _catalog_available() -> bool:
+	return _tabs_visible() and bridge.game.gamestate == bridge.game.gamestate_mapselection and bridge.game.map_source_dialogs.visible and bridge.catalog_canvas.visible and not bridge.online_keyboard.visible
+
+func _settings_available() -> bool:
+	if not _tabs_visible() or bridge.game.gamestate != bridge.game.gamestate_settings: return false
+	for control in bridge.game.settings_panel.find_children("*", "Control", true, false):
+		if (control is OptionButton or control is ColorPickerButton) and control.get_popup().visible: return false
+	return true
+
+func _online_select(index: int, align_page: bool = false) -> void:
+	if not _catalog_available(): return
+	var panel = bridge.catalog_panel
+	var list: ItemList = panel.item_list
+	if index < 0 or index >= list.item_count: return
+	list.select(index)
+	if index < panel.song_data.size(): panel._on_ItemList_item_selected(index)
+	list.grab_focus()
+	list.ensure_current_is_visible()
+	if align_page:
+		var offset := list.get_theme_stylebox("panel").get_content_margin(SIDE_TOP)
+		list.get_v_scroll_bar().value = maxf(0.0, list.get_item_rect(index, false).position.y - offset)
+
+func _online_step(direction: int) -> void:
+	_cancel_pending_online_selection()
+	var list: ItemList = bridge.catalog_panel.item_list
+	if list.item_count == 0: return
+	var selected := list.get_selected_items()
+	var current := selected[0] if not selected.is_empty() else (-1 if direction > 0 else list.item_count)
+	_online_select(clampi(current + direction, 0, list.item_count - 1))
+
+func _online_page(direction: int) -> void:
+	_cancel_pending_online_selection()
+	var panel = bridge.catalog_panel
+	var list: ItemList = panel.item_list
+	if list.item_count == 0: return
+	var selected := list.get_selected_items()
+	var current := selected[0] if not selected.is_empty() else 0
+	var size := _list_page_size(list)
+	var target := (floori(float(current) / size) + direction) * size
+	if target < 0: return
+	if target < list.item_count:
+		_online_select(target, true)
+		return
+	if direction < 0 or panel.prev_request == null: return
+	if panel._scroll_page_request_pending or panel.next_page_available >= 0:
+		_online_pending_index = target
+		_online_pending_count = list.item_count
+		_online_pending_selection = selected[0] if not selected.is_empty() else -1
+		_online_pending_request = panel.prev_request
+		if not panel._scroll_page_request_pending:
+			panel._scroll_page_request_pending = true
+			panel.prev_request.page = panel.next_page_available
+			panel.update_list(panel.prev_request)
+
+func _online_request_completed(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	if _online_pending_index < 0: return
+	var index := _online_pending_index
+	var previous_count := _online_pending_count
+	var previous_selection := _online_pending_selection
+	var request := _online_pending_request
+	_cancel_pending_online_selection()
+	if result == 0 and code == 200:
+		_finish_online_page.call_deferred(index, previous_count, previous_selection, request)
+
+func _cancel_pending_online_selection() -> void:
+	_online_pending_index = -1
+	_online_pending_count = 0
+	_online_pending_selection = -1
+	_online_pending_request = null
+
+func _finish_online_page(index: int, previous_count: int, previous_selection: int, request: RefCounted) -> void:
+	var list: ItemList = bridge.catalog_panel.item_list
+	var selected := list.get_selected_items()
+	var current := selected[0] if not selected.is_empty() else -1
+	var count := list.item_count
+	if request == bridge.catalog_panel.prev_request and count > previous_count and current == previous_selection and get_viewport().gui_get_focus_owner() == list:
+		_online_select(mini(index, count - 1), true)
+
+func _collect_settings_controls(node: Node, result: Array[Control]) -> void:
+	# Stop at each compound control so SpinBox line edits and popup internals
+	# cannot become surprise navigation destinations.
+	if node is HSlider or node is SpinBox or node is BaseButton:
+		var control := node as Control
+		if control.focus_mode != Control.FOCUS_NONE and control.is_visible_in_tree() and not (control is BaseButton and control.disabled): result.append(control)
+		return
+	for child in node.get_children(): _collect_settings_controls(child, result)
+
+func _settings_controls() -> Array[Control]:
+	var result: Array[Control] = []
+	var panel: Control = bridge.game.settings_panel
+	_collect_settings_controls(panel.get_node("ScrollContainer/VBox"), result)
+	for name in ["defaults", "apply"]: _collect_settings_controls(panel.get_node(name), result)
+	return result
+
+func _settings_step(direction: int) -> void:
+	var controls := _settings_controls()
+	if controls.is_empty(): return
+	var focused := get_viewport().gui_get_focus_owner()
+	var index := controls.find(focused)
+	if index < 0 and focused != null:
+		for i in controls.size():
+			if controls[i].is_ancestor_of(focused): index = i; break
+	var next := clampi(index + direction, 0, controls.size() - 1) if index >= 0 else (0 if direction > 0 else controls.size() - 1)
+	var target := controls[next]
+	target.grab_focus()
+	_ensure_setting_visible(target)
+	_ensure_setting_visible.call_deferred(target)
+
+func _ensure_setting_visible(target: Control) -> void:
+	if not _settings_available() or get_viewport().gui_get_focus_owner() != target: return
+	var scroll := bridge.game.settings_panel.get_node("ScrollContainer") as ScrollContainer
+	var audio := scroll.get_node("VBox/audio")
+	if audio.is_ancestor_of(target): scroll.scroll_vertical = 0
+	elif target == bridge.game.settings_panel.disable_map_color_control:
+		# The remaining spectator rows are disabled on Switch, but should still
+		# be readable when reaching the last available setting.
+		scroll.ensure_control_visible(bridge.game.settings_panel.spectator_hud_control)
+	elif scroll.is_ancestor_of(target): scroll.ensure_control_visible(target)
+
 func _action_step(direction: int) -> void:
 	var choices: Array[Control] = [menu.songs_menu, menu.diff_menu, menu.get_node("Search_Button"), menu.playlist_selector, menu.get_node("LoadPlaylists_Button"), menu.delete_button]
 	var usable: Array[Control] = []
@@ -330,6 +499,42 @@ func handle_input(event: InputEvent) -> bool:
 			return true
 		if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]: return true
 	var active := available()
+	var online := _catalog_available()
+	var settings := _settings_available()
+	var online_list: bool = online and get_viewport().gui_get_focus_owner() == bridge.catalog_panel.item_list
+	if (online or settings) and event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_Y, JOY_BUTTON_X]:
+		var key: int = event.button_index
+		if event.pressed and not event.is_echo() and not _shortcuts_down[key]:
+			_shortcuts_down[key] = true
+			if online:
+				if key == JOY_BUTTON_Y:
+					bridge.catalog_panel._on_search_button_up()
+				elif bridge.catalog_panel.item_selected >= 0:
+					bridge.catalog_panel._on_download_button_up()
+				else:
+					bridge.catalog_panel.label.text = "Select a song first"
+					bridge.catalog_panel.label.visible = true
+			elif key == JOY_BUTTON_Y:
+				bridge.game.settings_panel._on_apply_pressed()
+			else:
+				bridge.game.settings_panel._restore_defaults()
+		elif not event.pressed:
+			_shortcuts_down[key] = false
+		return true
+	if online_list and event.is_action_pressed("ui_accept") and not event.is_echo():
+		var panel = bridge.catalog_panel
+		if panel.item_selected < 0 and panel.item_list.item_count > 0: _online_select(0)
+		panel.get_node("download" if panel.item_selected >= 0 else "search").grab_focus()
+		return true
+	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN] and (settings or online_list):
+		if event.pressed and not event.is_echo():
+			var direction := 1 if event.button_index == JOY_BUTTON_DPAD_DOWN else -1
+			if settings: _settings_step(direction)
+			else: _online_step(direction)
+		return true
+	if online_list and event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+		if event.pressed and not event.is_echo(): _online_page(1 if event.button_index == JOY_BUTTON_DPAD_RIGHT else -1)
+		return true
 	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
 		var button: int = event.button_index
 		if not event.pressed:
@@ -342,20 +547,30 @@ func handle_input(event: InputEvent) -> bool:
 		_shoulder_down[button] = true
 		return _tabs_visible()
 	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]:
+		var capture: bool = active or online_list or (settings and event.axis == JOY_AXIS_LEFT_Y)
 		var strength := absf(event.axis_value)
-		if strength <= 0.25: _axis_latched[event.axis] = false
-		elif not active: _axis_latched[event.axis] = true
+		if strength <= 0.25:
+			_axis_latched[event.axis] = false
+			if event.axis == JOY_AXIS_LEFT_Y: _settings_repeat_direction = 0
+		elif not capture: _axis_latched[event.axis] = true
 		elif strength >= 0.65 and not _axis_latched[event.axis]:
 			_axis_latched[event.axis] = true
 			var direction := 1 if event.axis_value > 0 else -1
 			var focused := get_viewport().gui_get_focus_owner()
-			if focused == menu.songs_menu:
+			if settings:
+				_settings_step(direction)
+				_settings_repeat_direction = direction
+				_settings_repeat_wait = 0.45
+			elif online_list:
+				if event.axis == JOY_AXIS_LEFT_X: _online_page(direction)
+				else: _online_step(direction)
+			elif focused == menu.songs_menu:
 				if event.axis == JOY_AXIS_LEFT_X: page(direction)
 				else: _select_step(direction)
 			elif focused == menu.diff_menu and event.axis == JOY_AXIS_LEFT_Y:
 				_difficulty_step(direction)
 			else: _action_step(direction)
-		return active
+		return capture
 	if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_X, JOY_BUTTON_Y] and not event.pressed:
 		_shortcuts_down[event.button_index] = false
 		return active

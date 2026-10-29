@@ -6,10 +6,14 @@ var calls: Array[String] = []
 var failures: Array[String] = []
 var checks := 0
 var invalid_archive := false
+var fixture_dir := ""
 const HASH := "0123456789abcdef0123456789abcdef01234567"
 func _initialize() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--fixtures="): fixture_dir = arg.trim_prefix("--fixtures=")
+	if fixture_dir.is_empty(): fixture_dir = get_script().resource_path.get_base_dir().path_join("fixtures")
 	Engine.max_fps = 120
-	create_timer(15.0).timeout.connect(func(): push_error("TEST_TIMEOUT"); quit(2))
+	create_timer(30.0).timeout.connect(func(): push_error("TEST_TIMEOUT"); quit(2))
 	_run.call_deferred()
 func check(value: bool, label: String) -> void:
 	checks += 1
@@ -35,23 +39,25 @@ func _mock(url: String, purpose: String) -> Dictionary:
 		var image := Image.create(2,2,false,Image.FORMAT_RGB8)
 		image.fill(Color.BLUE)
 		return {"body":image.save_jpg_to_buffer()}
-	if purpose == "preview": return {"body":FileAccess.get_file_as_bytes(get_script().resource_path.get_base_dir()+"/fixtures/catalog/silence.mp3")}
-	if purpose == "archive": return {"body":"invalid ZIP".to_utf8_buffer() if invalid_archive else FileAccess.get_file_as_bytes(get_script().resource_path.get_base_dir()+"/fixtures/song_install/valid_root.zip")}
+	if purpose == "preview": return {"body":FileAccess.get_file_as_bytes(fixture_dir.path_join("catalog/silence.mp3"))}
+	if purpose == "archive": return {"body":"invalid ZIP".to_utf8_buffer() if invalid_archive else FileAccess.get_file_as_bytes(fixture_dir.path_join("song_install/valid_root.zip"))}
 	return {"code":404,"body":PackedByteArray()}
 func _run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate()
 	root.add_child(game)
-	await create_timer(1.0).timeout
+	while not game._startup_intro.finished: await process_frame
+	while not game.menu._startup_preview_ready: await process_frame
 	bridge = game.get_node("SwitchAdapter")
 	panel = bridge.catalog_panel
+	check(FileAccess.get_file_as_bytes(fixture_dir.path_join("catalog/silence.mp3")).size() > 0, "self-authored preview fixture available")
+	check(FileAccess.get_file_as_bytes(fixture_dir.path_join("song_install/valid_root.zip")).size() > 0, "self-authored archive fixture available")
 	check(bridge.initialized,"original scene initialized")
 	check(not game.map_source_dialogs.visible,"no online modal on boot")
 	for transport in [panel.httpreq,panel.httpdownload,panel.httpcoverdownload,panel.httppreviewdownload]:
 		check(not transport.network_allowed,"no network on boot")
 		transport.mock_responder = _mock
 	panel.allow_music_requests = false
-	bridge.catalog_button.grab_focus()
-	await press(JOY_BUTTON_B)
+	await press(JOY_BUTTON_RIGHT_SHOULDER)
 	check(bridge.source_canvas.visible,"original source chooser opens")
 	await process_frame
 	check(root.gui_get_focus_owner()==bridge.source_canvas.ui_control.beat_saver_button,"source button receives controller focus")
@@ -68,7 +74,7 @@ func _run() -> void:
 	await press(JOY_BUTTON_A)
 	check(not bridge.online_keyboard.visible and bridge.catalog_canvas.visible,"B cancels online keyboard before catalog")
 	panel._on_ItemList_item_selected(0)
-	await process_frame
+	await create_timer(0.1).timeout
 	check(calls.size()==2,"metadata-only mode never previews third-party music")
 	check(panel.get_node("song_data").bbcode_enabled==false,"untrusted descriptions cannot inject BBCode")
 	panel.prev_request.page = 1
@@ -88,7 +94,7 @@ func _run() -> void:
 	panel._on_ItemList_item_selected(0)
 	panel.allow_music_requests = true # Archive transport is still the own fixture mock.
 	panel._on_ItemList_item_selected(0)
-	await process_frame
+	await create_timer(0.1).timeout
 	check(game.menu.song_preview.stream is AudioStreamMP3 and game.menu.song_preview.stream.get_length()>0.0,"own MP3 preview decodes under current engine")
 	check(game.menu.song_preview.playing,"own MP3 preview reaches original audio player")
 	check(calls[-1].begins_with("preview "),"preview uses own mock only")
@@ -110,6 +116,7 @@ func _run() -> void:
 	check(panel.downloading.size()==1,"duplicate download not queued")
 	var deadline := Time.get_ticks_msec()+5000
 	while panel._download_active and Time.get_ticks_msec()<deadline: await process_frame
+	if not panel.label.text.begins_with("Installed:"): print("TEST_INSTALL_STATUS ", panel.label.text)
 	check(not panel._download_active,"self-authored archive install terminates")
 	check(panel.label.text.begins_with("Installed:"),"installer reports success")
 	check(game.menu._all_songs.size()==4,"successful install rescans original local menu")
@@ -132,7 +139,7 @@ func _run() -> void:
 		await press(JOY_BUTTON_B)
 		check(game.menu.delete_button.text == "Sure?","first A requests original deletion confirmation")
 		await press(JOY_BUTTON_A)
-		check(game.menu.delete_button.text == "Delete" and FileAccess.file_exists(installed_path + "Info.dat"),"B cancels deletion and preserves own fixture")
+		check(game.menu.delete_button.text in ["Delete", "Y  Delete"] and FileAccess.file_exists(installed_path + "Info.dat"),"B cancels deletion and preserves own fixture")
 		await press(JOY_BUTTON_B)
 		await press(JOY_BUTTON_B)
 		check(not DirAccess.dir_exists_absolute(installed_path) and game.menu._all_songs.size() == 3,"second A deletes only own installed fixture and rescans")

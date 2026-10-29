@@ -51,6 +51,9 @@ var virtual_elbow_compensation := true
 var revisions := {"left": -1, "right": -1}
 var last_feedback_msec := 0
 var feedback_until_msec := 0
+var _start_retry_reason := ""
+var _start_retry_until_msec := 0
+var _start_override_until_msec := 0
 var timing_diagnostics = preload("res://switch_adapter/timing_diagnostics.gd").new()
 var runtime_performance = preload("res://switch_adapter/runtime_performance.gd").new()
 var diagnostic := false
@@ -229,11 +232,19 @@ func _finish_setup() -> void:
 	settings_scroll.offset_right = 1093
 	settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	settings_scroll.follow_focus = true
-	game.settings_panel.get_node("note").offset_right = 1093
+	# A flat OptionButton does not draw the focused fill, leaving dark focus
+	# text on the dark panel. Use the shared button style for readability.
+	game.settings_panel.saber_control.flat = false
+	var settings_legend := game.settings_panel.get_node("note") as Label
+	settings_legend.offset_top = 30
+	settings_legend.offset_bottom = 44
+	settings_legend.offset_right = 1093
 	game.settings_panel.get_node("ScrollContainer/VBox/audio/music/music_label").text = "Music"
 	for item in [["defaults",772.0],["apply",944.0]]:
 		var button := game.settings_panel.get_node(item[0]) as Button
 		button.position.x = item[1]
+	game.settings_panel.get_node("defaults").text = "Y  Default"
+	game.settings_panel.get_node("apply").text = "X  Apply"
 	_flat_panel(game.settings_canvas,Rect2(80,88,1120,565))
 	for setting in [game.settings_panel.spectator_view_control,game.settings_panel.spectator_hud_control]:
 		setting.disabled = true
@@ -251,6 +262,8 @@ func _finish_setup() -> void:
 	source_canvas = game.get_node("MapSourceDialogs/MapDownload_Canvas")
 	catalog_canvas = game.get_node("MapSourceDialogs/BeatSaver_Canvas")
 	catalog_panel = catalog_canvas.ui_control
+	catalog_panel.get_node("search").text = "X  Search"
+	catalog_panel.get_node("download").text = "Y  Download"
 	online_keyboard = game.online_search_keyboard
 	_flat_panel(source_canvas,Rect2(160,88,960,550))
 	_flat_panel(catalog_canvas,Rect2(100,88,1080,550))
@@ -495,6 +508,15 @@ func _process(dt: float) -> void:
 	flash.color.a = maxf(0.0,flash.color.a-dt*0.5)
 	var left: Dictionary = motion.side_status("left")
 	var right: Dictionary = motion.side_status("right")
+	if game.gamestate == game.gamestate_playing and (not left.get("ready",false) or not right.get("ready",false)):
+		var missing: Array[String] = []
+		if not left.get("ready",false): missing.append("L")
+		if not right.get("ready",false): missing.append("R")
+		control_status.text = "Waiting for controller tracking: " + "/".join(missing)
+		control_status.show()
+	elif control_status.text.begins_with("Waiting for controller tracking:"):
+		control_status_until_msec = 0
+		control_status.hide()
 	var guide := "Left stick: songs / actions. ZL/ZR: left/right sheath (idle). Match color + arrow; dot = any direction."
 	if lan_panel.visible: guide = "Local upload: choose address, A starts only when selected. B stops upload and returns."
 	elif keyboard_purpose.visible: guide = "Left stick selects letters; A enters the selected key. Select Enter to confirm, or B to cancel."
@@ -542,6 +564,10 @@ func _update_tv_presentation() -> void:
 			motion_save_label.show()
 
 func _state_changed() -> void:
+	if game.gamestate == game.gamestate_playing:
+		_start_retry_reason = ""
+		_start_retry_until_msec = 0
+		_start_override_until_msec = 0
 	if timing_diagnostics.active:
 		timing_diagnostics.append({"kind":"state", "t_ms":Time.get_ticks_msec(), "state":game.gamestate.get_script().resource_path.get_file().get_basename(), "clock":timing_diagnostics.clock(game)})
 		if game.gamestate not in [game.gamestate_playing, game.gamestate_paused]: timing_diagnostics.finish()
@@ -575,7 +601,9 @@ func _state_changed() -> void:
 		# Synchronize flattened visibility before assigning controller focus.
 		game.pause_menu.ui_control.visible = game.pause_menu.is_visible_in_tree()
 		game.pause_menu.ui_control.get_node("continue").grab_focus()
-	elif game.gamestate == game.gamestate_settings: _focus_first(game.settings_panel)
+	elif game.gamestate == game.gamestate_settings:
+		game.settings_panel.audio_master_control.grab_focus()
+		home_browser._ensure_setting_visible.call_deferred(game.settings_panel.audio_master_control)
 	elif game.gamestate == game.gamestate_mapcomplete: result_repeat.grab_focus()
 
 func focus_keyboard(prefer_enter: bool = false) -> void:
@@ -803,20 +831,53 @@ func can_start() -> bool:
 	return _can_start_motion(motion)
 
 func _can_start_motion(source: Object) -> bool:
-	source.request_recenter() # Refresh topology now; do not require stillness.
-	var problem := start_block_reason(source._motion_state.npads, source.is_ready("left"), source.is_ready("right"))
-	if problem.is_empty(): return true
+	source.refresh_controller_status()
+	var left_ready: bool = source.is_ready("left")
+	var right_ready: bool = source.is_ready("right")
+	var problem := start_block_reason(source._motion_state.npads, left_ready, right_ready)
+	if problem.is_empty():
+		if (not left_ready or not right_ready) and source.has_method("record_start_diagnostic"):
+			source.record_start_diagnostic("tracking_pending")
+		return true
+	if source.has_method("record_start_diagnostic"): source.record_start_diagnostic(problem)
+	var now := Time.get_ticks_msec()
+	# A missing or unavailable topology must not trap a player in the menu.
+	# A second explicit confirmation can proceed; attached Handheld stays blocked.
+	if problem != "Detach both Joy-Con from the console before starting":
+		if now < _start_override_until_msec: return true
+		if problem == _start_retry_reason and now < _start_retry_until_msec:
+			_start_retry_reason = ""
+			_start_override_until_msec = now + 120000
+			return true
+		_start_retry_reason = problem
+		_start_retry_until_msec = now + 8000
+		problem += "  |  A again to start"
+	else:
+		_start_retry_reason = ""
+		_start_override_until_msec = 0
 	cut_feedback(problem,0,false)
 	feedback_until_msec = Time.get_ticks_msec() + 4000
 	feedback.show()
 	return false
 
 func start_block_reason(npads: Array, left_ready: bool, right_ready: bool) -> String:
+	# A live hand is positive evidence even if its pad metadata is incomplete.
+	var left_connected := left_ready
+	var right_connected := right_ready
 	for pad in npads:
-		if pad is Dictionary and pad.get("style", "") == "Handheld" and (pad.get("connected", false) or pad.get("left_connected", false) or pad.get("right_connected", false)):
+		if not pad is Dictionary: continue
+		var style: String = pad.get("style", "")
+		var connected: bool = pad.get("connected", false)
+		if style == "Handheld" and (connected or pad.get("left_connected", false) or pad.get("right_connected", false)):
 			return "Detach both Joy-Con from the console before starting"
-	if not left_ready or not right_ready:
-		return "Connect and detach both Joy-Con; wait for tracking"
+		if not connected: continue
+		if style == "JoyDual":
+			left_connected = left_connected or bool(pad.get("left_connected", false))
+			right_connected = right_connected or bool(pad.get("right_connected", false))
+		elif style == "JoyLeft": left_connected = true
+		elif style == "JoyRight": right_connected = true
+	if not left_connected or not right_connected:
+		return "Connect both Joy-Con"
 	return ""
 
 func cut_feedback(kind: String, points: int, success: bool) -> void:

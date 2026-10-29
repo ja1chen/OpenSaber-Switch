@@ -59,6 +59,13 @@ func apply_control(control: Control) -> void:
 		control.add_theme_color_override("font_color",TEXT)
 		_list_state(control)
 		control.add_theme_color_override("font_hovered_color",TEXT)
+	elif control is SpinBox:
+		control.focus_entered.connect(_spin_state.bind(control))
+		control.focus_exited.connect(_spin_state.bind(control))
+		var edit: LineEdit = control.get_line_edit()
+		edit.focus_entered.connect(_spin_state.bind(control))
+		edit.focus_exited.connect(_spin_state.bind(control))
+		_spin_state(control)
 	elif control is LineEdit or control is TextEdit:
 		control.add_theme_stylebox_override("normal",box(control,BACKGROUND,BORDER))
 		control.add_theme_stylebox_override("focus",focus_box(control))
@@ -79,6 +86,13 @@ func apply_control(control: Control) -> void:
 func _list_state(list: ItemList) -> void:
 	if is_instance_valid(list): list.add_theme_color_override("font_selected_color",INK if list.has_focus() else TEXT)
 
+func _spin_state(spin: SpinBox) -> void:
+	if not is_instance_valid(spin): return
+	var edit := spin.get_line_edit()
+	if not is_instance_valid(edit): return
+	var focused := spin.has_focus() or edit.has_focus()
+	edit.add_theme_stylebox_override("normal",box(edit,BACKGROUND,ACCENT if focused else BORDER,3 if focused else 1))
+
 func _button_state(button: Button) -> void:
 	if not is_instance_valid(button): return
 	var focused := button.has_focus() and not button.disabled
@@ -86,7 +100,12 @@ func _button_state(button: Button) -> void:
 	for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]: normal.set_content_margin(side,6.0/_scale(button))
 	button.add_theme_stylebox_override("normal",normal)
 	button.add_theme_stylebox_override("hover",box(button,ACCENT if focused else Color("223b45"),ACCENT,2))
-	button.add_theme_stylebox_override("pressed",box(button,Color("35b8ac") if focused else Color("223b45"),ACCENT,2))
+	# A toggle's pressed style describes its value, not controller focus. Keep
+	# inactive rows neutral; the switch icon still shows whether it is on.
+	if button is CheckButton or button is CheckBox:
+		button.add_theme_stylebox_override("pressed",box(button,ACCENT if focused else SURFACE,ACCENT if focused else BORDER,2))
+	else:
+		button.add_theme_stylebox_override("pressed",box(button,Color("35b8ac") if focused else Color("223b45"),ACCENT,2))
 	button.add_theme_stylebox_override("hover_pressed",button.get_theme_stylebox("pressed"))
 	button.add_theme_stylebox_override("disabled",box(button,Color("111923"),Color("354351")))
 	button.add_theme_stylebox_override("focus",focus_box(button))
