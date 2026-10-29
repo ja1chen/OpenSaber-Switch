@@ -1,6 +1,7 @@
 extends Node
 ## A short supplied clip using the pinned runtime's JPG/WAV support.
-## JPEG work stays off the main thread; only one texture is uploaded per frame.
+## JPEG work stays off the main thread; a small lookahead queue keeps frames
+## ready before their audio-clock deadlines and uses one reusable texture.
 
 const FRAMES_PATH := "res://switch_adapter/intro/clip.frames"
 const AUDIO_PATH := "res://switch_adapter/intro/clip.wav"
@@ -8,6 +9,7 @@ const MARGIN := 40.0
 const MAX_VIDEO_SIZE := Vector2(720,480)
 const CORNER_RADIUS := 24.0
 const FADE_SECONDS := 0.4
+const PREFETCH_FRAMES := 3
 var finished := false
 var playing := false
 var phase := "loading"
@@ -32,8 +34,9 @@ var _mutex := Mutex.new()
 var _wake := Semaphore.new()
 var _stopping := false
 var _requested := 0
-var _decoded_index := -1
-var _decoded: Image
+var _decode_cursor := 0
+var _decode_queue: Array[Dictionary] = []
+var _wake_pending := false
 var _decode_failed := false
 var _payload := PackedByteArray()
 var _offsets: Array = []
@@ -42,9 +45,14 @@ var _duration := 0.0
 var _source_size := Vector2.ZERO
 var _started_usec := 0
 var _previous_disable_3d := false
+var _probe: RefCounted
 
 func _ready() -> void:
 	_game = get_parent()
+	var version := str(ProjectSettings.get_setting("application/config/version",""))
+	if version.ends_with("-vdiag1") or version.ends_with("-vopt1"):
+		_probe = preload("res://switch_adapter/intro_probe.gd").new()
+		RenderingServer.frame_post_draw.connect(_probe_draw)
 	_layer = CanvasLayer.new()
 	_layer.layer = 100
 	add_child(_layer)
@@ -177,47 +185,93 @@ func _run() -> void:
 	_started_usec = Time.get_ticks_usec()
 	playing = true
 	_audio.play()
+	if _probe != null: _probe.begin(_cover_workload())
+
+func _cover_workload() -> Dictionary:
+	if not is_instance_valid(_game) or not is_instance_valid(_game.menu): return {}
+	var loader = _game.menu._bg_img_loader
+	if not is_instance_valid(loader): return {}
+	return {"covers_queued":loader._queue.size(),"covers_paused":loader._intro_paused}
+
+func _resume_cover_loading() -> void:
+	if not is_instance_valid(_game) or not is_instance_valid(_game.menu): return
+	var loader = _game.menu._bg_img_loader
+	if is_instance_valid(loader): loader.set_intro_paused(false)
+
+func _probe_draw() -> void:
+	if playing and _probe != null: _probe.add_draw(displayed_index)
 
 func _decode_loop() -> void:
-	var last := -1
 	while true:
 		_wake.wait()
 		_mutex.lock()
-		var stop := _stopping
-		var index := _requested
+		_wake_pending = false
 		_mutex.unlock()
-		if stop: return
-		if index==last: continue
-		var frame := Image.new()
-		var result := frame.load_jpg_from_buffer(_payload.slice(int(_offsets[index]),int(_offsets[index+1])))
-		_mutex.lock()
-		if result==OK and frame.get_size()==Vector2i(_source_size):
-			_decoded = frame
-			_decoded_index = index
-		else: _decode_failed = true
-		_mutex.unlock()
-		last = index
+		while true:
+			_mutex.lock()
+			if _stopping:
+				_mutex.unlock()
+				return
+			_decode_cursor = maxi(_decode_cursor,_requested)
+			if _decode_queue.size() >= PREFETCH_FRAMES or _decode_cursor >= _offsets.size()-1:
+				_mutex.unlock()
+				break
+			var index := _decode_cursor
+			_decode_cursor += 1
+			_mutex.unlock()
+			var frame := Image.new()
+			var decode_started := Time.get_ticks_usec() if _probe != null else 0
+			var result := frame.load_jpg_from_buffer(_payload.slice(int(_offsets[index]),int(_offsets[index+1])))
+			if _probe != null: _probe.add_decode(index,decode_started,Time.get_ticks_usec(),int(_offsets[index+1])-int(_offsets[index]),result==OK)
+			_mutex.lock()
+			if result==OK and frame.get_size()==Vector2i(_source_size):
+				# A frame that became stale during decode must not be presented.
+				if index>=_requested: _decode_queue.append({"index":index,"image":frame})
+			else:
+				_decode_failed = true
+			_mutex.unlock()
+			if result != OK: return
 
 func _process(_dt: float) -> void:
 	if finished: return
+	var elapsed := float(Time.get_ticks_usec()-_started_usec)/1000000.0 if playing else 0.0
+	var since_mix := AudioServer.get_time_since_last_mix() if playing else 0.0
+	var output_latency := AudioServer.get_output_latency() if playing else 0.0
+	var playback := _audio.get_playback_position() if playing else 0.0
+	var audio_playing := _audio.playing if playing else false
+	var audio_time := playback+since_mix-output_latency
+	var position := maxf(0.0,audio_time) if audio_playing else elapsed
+	var target := mini(floori(position*_fps),_offsets.size()-2) if playing else 0
+	var frame: Image
+	var index := -1
 	_mutex.lock()
-	var frame := _decoded
-	var index := _decoded_index
-	_decoded = null
+	# Keep the requested position monotonic even if the audio clock jitters.
+	var request := target>_requested
+	_requested = maxi(_requested,target)
+	var freed_slot := false
+	while not _decode_queue.is_empty() and int(_decode_queue[0].index)<=_requested:
+		var available: Dictionary = _decode_queue.pop_front()
+		freed_slot = true
+		if int(available.index)>displayed_index:
+			index = int(available.index)
+			frame = available.image
+	if (request or freed_slot) and not _wake_pending:
+		_wake_pending = true
+		_wake.post()
 	_mutex.unlock()
+	var upload_usec := 0
 	if frame != null and index>displayed_index:
+		var upload_started := Time.get_ticks_usec() if _probe != null else 0
 		if _texture == null:
 			_texture = ImageTexture.create_from_image(frame)
 			_picture.texture = _texture
 		else: _texture.update(frame)
+		if _probe != null: upload_usec = Time.get_ticks_usec()-upload_started
 		displayed_index = index
 		displayed_frames += 1
 	if not playing: return
-	var elapsed := float(Time.get_ticks_usec()-_started_usec)/1000000.0
 	# Use the soundtrack clock when it is available; silence/muted output still
 	# completes via wall time. Slow draws drop stale frames rather than drift.
-	var audio_time := _audio.get_playback_position()+AudioServer.get_time_since_last_mix()-AudioServer.get_output_latency()
-	var position := maxf(0.0,audio_time) if _audio.playing else elapsed
 	position_seconds = position
 	var fade := minf(smoothstep(0.0,FADE_SECONDS,position),smoothstep(0.0,FADE_SECONDS,_duration-position))
 	_picture.modulate.a = fade
@@ -229,12 +283,7 @@ func _process(_dt: float) -> void:
 		_audio.stop()
 		_finish_after_black()
 		return
-	var target := mini(floori(position*_fps),_offsets.size()-2)
-	_mutex.lock()
-	var request := target!=_requested
-	_requested = target
-	_mutex.unlock()
-	if request: _wake.post()
+	if _probe != null: _probe.add_update(displayed_index,target,position,elapsed,upload_usec,since_mix,output_latency,audio_playing,playback)
 
 func _finish_after_black() -> void:
 	# Present a completely black final frame before presenting resource loading.
@@ -261,8 +310,11 @@ func _complete(success: bool) -> void:
 	playing = false
 	_audio.stop()
 	_stop_worker()
+	if _probe != null:
+		var diagnostic_saved: bool = _probe.save(int(_source_size.x),int(_source_size.y),_fps,_duration,success,displayed_frames,_cover_workload())
+		print("INTRO_TIMING_SAVED ",diagnostic_saved)
 	_payload.clear()
-	_decoded = null
+	_decode_queue.clear()
 	_picture.texture = null
 	_texture = null
 	_picture.hide()
@@ -275,6 +327,8 @@ func _complete(success: bool) -> void:
 	else: await RenderingServer.frame_post_draw
 	await get_tree().process_frame
 	loading_frame_presented = true
+	# Resume synchronous cover work only after the loading screen was drawn.
+	_resume_cover_loading()
 	# Restore 3D drawing under the black overlay so actual shaders are prepared.
 	get_viewport().disable_3d = false
 	await _game._render_preparation.prepare_before_menu(_game)
@@ -292,5 +346,7 @@ func _complete(success: bool) -> void:
 
 func _exit_tree() -> void:
 	_stop_worker()
+	_resume_cover_loading()
+	if RenderingServer.frame_post_draw.is_connected(_probe_draw): RenderingServer.frame_post_draw.disconnect(_probe_draw)
 	if is_instance_valid(_audio): _audio.stop()
 	if not finished: get_viewport().disable_3d = _previous_disable_3d

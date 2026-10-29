@@ -84,6 +84,12 @@ func run() -> void:
 		if intro.playing:break
 		await frames(1)
 	check(intro.playing and not intro.finished,"clip starts")
+	var loader = game.menu._bg_img_loader
+	var cover_callbacks: Array[int] = []
+	loader.load_texture("res://game/data/beepsaber_logo.png",func(_texture, _main, index): cover_callbacks.append(index),false,999)
+	var covers_queued: int = loader._queue.size()
+	await frames(3)
+	check(loader._intro_paused and loader._queue.size()==covers_queued and cover_callbacks.is_empty(),"cover work stays queued throughout the video")
 	check(game.get_node_or_null("GodotSplash")==null and intro.phase=="clip","clip starts without an extra logo phase")
 	check(intro._audio.playing and not game.menu.song_preview.playing,"clip soundtrack plays without song preview")
 	check(game._render_preparation.completed_batches==0,"shader preparation does not interrupt intro")
@@ -109,6 +115,7 @@ func run() -> void:
 		if intro.phase=="preparing":
 			saw_loading = true
 			check(intro._loading.visible and intro._layer.visible,"startup loading is opaque before home")
+			if not loader._intro_paused: check(intro.loading_frame_presented,"cover work resumes only after the loading screen was presented")
 			if game._render_preparation.warming:
 				check(intro.loading_frame_presented and not root.disable_3d,"loading UI is presented before real 3D preparation")
 			if not tested_loading_input:
@@ -128,6 +135,11 @@ func run() -> void:
 	check(saw_fade_in and saw_fade_out,"video fades in and out within the original duration")
 	check(saw_black_end,"black ending is presented before completion")
 	check(intro.finished and intro.report.get("success",false),"clip completes successfully")
+	check(not loader._intro_paused,"cover work resumes after the clip")
+	for i in 60:
+		if not cover_callbacks.is_empty(): break
+		await frames(1)
+	check(cover_callbacks==[999],"deferred cover request completes exactly once")
 	check(intro.report.get("clip_elapsed_seconds",0)>4.6 and intro.report.get("clip_elapsed_seconds",99)<6.0,"clip keeps original duration separately from resource loading")
 	check(saw_loading and game._render_preparation.prepared and intro._progress.value==100,"resource loading finishes before menu reveal")
 	check(intro.displayed_frames>=60,"worker presents moving frames throughout playback")

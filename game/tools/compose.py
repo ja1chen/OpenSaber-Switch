@@ -6,7 +6,7 @@ import pathlib,shutil,re,json,hashlib,sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 UP=ROOT/'upstream/BeepSaber-64200ad3572b634ae57159e234e87b5e3e5d96eb'
 REV=ROOT/'baseline-rev3'
-GAME_VERSION='0.3.45-start1'
+GAME_VERSION='0.3.48-intro3'
 assert 0 < len(GAME_VERSION.encode('utf-8')) < 16, 'Game version must fit the Switch NACP version field'
 if not REV.exists(): REV=ROOT.parent/'switch-recovery/Open-Saber-Switch-0.2.0-rev3-source'
 OUT=ROOT/(sys.argv[1] if len(sys.argv)>1 else 'project')
@@ -222,7 +222,7 @@ func _play_selected_song_preview() -> void:
 		($song_prev/stop_prev as Timer).start(maxf(0.1, map.preview_duration))
 '''
  s=func(s,'_on_stop_prev_timeout','func _on_stop_prev_timeout() -> void:\n\tsong_preview.stop()')
- s=s.replace('\tawait keyboard.ready','\tadd_child(_bg_img_loader)\n\tif not keyboard.is_node_ready(): await keyboard.ready')
+ s=s.replace('\tawait keyboard.ready','\t_bg_img_loader.set_intro_paused(true)\n\tadd_child(_bg_img_loader)\n\tif not keyboard.is_node_ready(): await keyboard.ready')
  s=re.sub(r'\tif song_uploader_ref.*?\n\t\$version', '\t$upload_url.text = "Local songs + online catalog"\n\t$version',s,flags=re.S)
  s=s.replace('\tget_tree().quit()', '\tget_tree().call_group("switch_feedback", "request_exit")')
  s=s.replace('func _text_input_enter(_text: String)', 'func _text_input_enter(_text: String = "")')

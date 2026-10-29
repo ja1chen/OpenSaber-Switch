@@ -2,12 +2,13 @@
   "source": "User-supplied startup clip",
   "source_sha256": "bc4a8c00f3d25fd183dea6a624f321e62cddfec6bd83deb805e5575d0a75b479",
   "duration": 4.906006,
-  "fps": 24,
-  "frames": 119,
-  "width": 896,
-  "height": 880,
-  "frames_sha256": "d2da04b1b656468c64d75edba1b39511b53eb27c68459f4c7600c8fe2644a3de",
+  "fps": 20,
+  "frames": 99,
+  "width": 448,
+  "height": 440,
+  "frames_sha256": "d8d62a0c7c3a934fa28a37abb33afc9c6680526079b1b57f205d021d26cd873e",
   "audio_sha256": "fc057ef9fa202df73a6e5dba818151ae71b8be413e35ff8e682bbc2ff5e1df00",
-  "conversion": "ffmpeg JPEG quality 2, original dimensions, 24 fps; PCM s16le at original sample rate; audio preserved",
-  "runtime": "Existing NX JPG/WAV modules; one decoded frame pending and one texture, worker JPEG decode; no native rebuild"
+  "conversion": "Resampled existing 896x880 JPEG archive at 24 fps to 448x440, 20 fps using ffmpeg fps and Lanczos, JPEG q2; WAV copied byte-for-byte.",
+  "runtime": "Bounded lookahead JPEG decode on worker, one reusable texture, original audio and duration.",
+  "parent_frames_sha256": "d2da04b1b656468c64d75edba1b39511b53eb27c68459f4c7600c8fe2644a3de"
 }
