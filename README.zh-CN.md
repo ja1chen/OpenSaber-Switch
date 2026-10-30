@@ -40,6 +40,8 @@ OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) �
 
 ## 构建与测试
 
+Mac 可通过 `bash tools/run_camera_macos.sh --refresh` 启动桌面游戏和纯点位窗口。默认 640 × 480 摄像头腕点提供手部位置，已连接 Joy-Con 的六轴独立提供剑姿态，不运行视觉剑向检测或显示缓冲。SDL 仅构建到当前中间目录并随程序打包，不安装到系统，也不需要 `pkg-config`。识别与输入处理在后台执行；摄像头丢失时保留最后剑柄位置，不停用手柄控制。原视觉方向模式保留为显式选项。依赖、操作、测试与限制见[摄像头输入](docs/CAMERA-TRACKING.md)。
+
 上游源码、Godot NX、Mesa、容器和构建产物之间的关系见[构建架构与依赖](docs/BUILD-ARCHITECTURE.md)。
 
 以深度 1 的浅克隆初始化三个上游子模块并检查选定的游戏来源；各上游远程必须能够提供 gitlink 固定的提交。即使只构建游戏，这条命令也会下载全部三个源码树：

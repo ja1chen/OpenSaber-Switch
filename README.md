@@ -40,6 +40,8 @@ Edit canonical files under `apps/`, `extensions/`, `content/` and `tools/`; neve
 
 ## Build and test
 
+On macOS, `bash tools/run_camera_macos.sh --refresh` launches the desktop game and point-only camera window. By default, 640 × 480 camera wrist tracking supplies hand positions and connected Joy-Con six-axis sensors supply blade orientation independently, without visual direction detection or a presentation buffer. SDL is built locally into the current intermediate directory and bundled with the helper; no system installation is performed. No `pkg-config` is required. Processing and transport run in the background; absent camera positions retain the last handle position without disabling IMU control. The prior visual direction mode remains opt-in. See [Camera input](docs/CAMERA-TRACKING.md) for dependencies, controls, tests and limitations.
+
 For the relationship between upstream sources, Godot NX, Mesa, the container and build outputs, see [Build architecture and dependencies](docs/BUILD-ARCHITECTURE.md).
 
 Initialize the three upstream submodules as depth-1 shallow checkouts and verify the selected game source. Each fixed gitlink commit must be available from its remote. This command downloads all three source trees:

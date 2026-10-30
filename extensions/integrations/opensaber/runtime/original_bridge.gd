@@ -2,6 +2,18 @@ extends Node
 ## Original scenes, state machine, map reader and scoring are the game.
 ## This bridge replaces VR input/presentation, not the game with a separate demo.
 const Motion = preload("res://switch_adapter/game_motion_input.gd")
+const CameraInput = preload("res://switch_adapter/camera_input.gd")
+const CameraMotionInput = preload("res://switch_adapter/camera_motion_input.gd")
+var camera_motion = CameraMotionInput.new()
+var camera_visual_mode := false
+var camera_input = null
+var camera_valid := {"left": false, "right": false}
+var camera_continuity := {"left": "", "right": ""}
+var camera_position_continuity := {"left": "", "right": ""}
+var camera_position_live := {"left": false, "right": false}
+var camera_metrics_elapsed := 0.0
+var camera_metrics_frames := 0
+var camera_metrics_max_delta := 0.0
 var game: BeepSaber_Game
 var motion: Node
 var layer := CanvasLayer.new()
@@ -123,6 +135,13 @@ func _bind_trigger(action: String, axis: JoyAxis) -> void:
 	InputMap.action_add_event(action,trigger)
 
 func _ready() -> void:
+	if OS.has_feature("macos") and "--camera" in OS.get_cmdline_user_args():
+		camera_visual_mode = "--camera-visual" in OS.get_cmdline_user_args()
+		if not camera_visual_mode and camera_motion.start() != OK:
+			push_error("Joy-Con input could not bind to localhost:26779")
+		camera_input = CameraInput.new()
+		if camera_input.start() != OK:
+			push_warning("Camera position input unavailable; Joy-Con input remains active")
 	game = get_parent() as BeepSaber_Game
 	add_to_group("switch_feedback")
 	motion = Motion.new()
@@ -374,6 +393,9 @@ func _configure_home_panel_style() -> void:
 func _physics_process(dt: float) -> void:
 	if not initialized: return
 	if previous_state != game.gamestate: _state_changed()
+	if camera_input != null:
+		_camera_physics(dt)
+		return
 	_update_body(dt)
 	for side: String in ["left","right"]:
 		var status: Dictionary = motion.side_status(side)
@@ -427,6 +449,65 @@ func _physics_process(dt: float) -> void:
 		controller.set_meta("switch_pose_valid",valid)
 		saber.set_swingcast_enabled(valid and game.gamestate == game.gamestate_playing)
 
+# Monocular image coordinates are a bounded game-plane approximation, not 3D tracking.
+func _camera_physics(dt: float) -> void:
+	var now := Time.get_ticks_msec()
+	camera_input.poll(now)
+	if not camera_visual_mode: camera_motion.poll(now)
+	var mode_matches: bool = camera_input.frame.get("version") == (2 if camera_visual_mode else 3)
+	var head: Variant = camera_input.point("head", now) if mode_matches else null
+	var camera := game.get_node("XROrigin3D/XRCamera3D") as Camera3D
+	if head != null:
+		body_x = clampf((head.x - 0.5) * 2.2, -1.1, 1.1)
+		body_y = clampf((head.y - 0.55) * 1.3, -0.65, 0.35)
+		camera.position = Vector3(body_x, 1.45 + body_y, 2.3)
+	for side: String in ["left", "right"]:
+		var point: Variant = camera_input.point(side, now) if mode_matches else null
+		var controller: BeepSaberController = game.left_controller if side == "left" else game.right_controller
+		var saber: LightSaber = game.left_saber if side == "left" else game.right_saber
+		var sample: Variant = camera_input.sample(side, now)
+		var position_id: String = camera_input.session + "/" + str(sample.continuity) if sample != null else ""
+		var identity := position_id
+		var orientation: Variant = null
+		var position := controller.position
+		var valid := false
+		var position_reset := false
+		if camera_visual_mode:
+			valid = mode_matches and camera_input.can_hit(side,now) and dt <= 0.1
+			saber.visible = mode_matches and point != null
+			if point != null:
+				var direction := Vector3(-float(sample.direction[0]),float(sample.direction[1]),0).normalized()
+				orientation = Basis(Quaternion(saber.transform.basis.y.normalized(),direction))
+				position = Vector3(clampf((point.x-0.5)*2.2,-1.1,1.1),clampf(point.y*2.0,0.3,2.0),0.05)
+		else:
+			var recenter: bool = camera_motion.consume_recenter(side)
+			if recenter and game.gamestate in [game.gamestate_playing,game.gamestate_paused]: _request_recenter(side)
+			orientation = camera_motion.orientation(side,recenter_direction,saber.transform.basis.y,now)
+			identity = camera_motion.session + "/imu/" + str(camera_motion.revisions[side])
+			# IMU is authoritative. A missing camera sample never revokes orientation or hits.
+			valid = orientation != null and dt <= 0.1
+			saber.visible = orientation != null
+			var fresh_position: bool = mode_matches and point != null and camera_input.can_hit(side,now)
+			if fresh_position:
+				position_reset = not camera_position_live[side] or position_id != camera_position_continuity[side]
+				position = Vector3(clampf((point.x-0.5)*2.2,-1.1,1.1),clampf(point.y*2.0,0.3,2.0),0.05)
+				camera_position_continuity[side] = position_id
+			camera_position_live[side] = fresh_position
+		var continuous: bool = valid and camera_valid[side] and identity == camera_continuity[side] and not position_reset
+		controller.set_meta("switch_virtual_arm",false)
+		controller.set_meta("switch_input_motion",continuous)
+		controller.set_meta("switch_pose_valid",continuous)
+		controller.transform = Transform3D(orientation if orientation != null else controller.transform.basis,position)
+		if not continuous:
+			var tip := saber.saber_visual.tip.global_position
+			saber.saber_end = tip
+			saber.saber_end_past = tip
+			for index in saber._swing_cast._prev_ray_positions.size():
+				saber._swing_cast._prev_ray_positions[index] = saber._swing_cast._rays[index].global_position
+		saber.set_swingcast_enabled(continuous and game.gamestate == game.gamestate_playing)
+		camera_valid[side] = valid
+		camera_continuity[side] = identity
+
 # A bounded non-VR replacement for room-scale wall avoidance. These are virtual
 # body offsets, never advertised as measured Joy-Con position tracking.
 func _update_body(dt: float) -> void:
@@ -449,6 +530,15 @@ func _update_body(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not initialized: return
+	if camera_input != null and OS.get_environment("OPENSABER_CAMERA_DIAGNOSTICS") == "1":
+		camera_metrics_elapsed += dt
+		camera_metrics_frames += 1
+		camera_metrics_max_delta = maxf(camera_metrics_max_delta, dt)
+		if camera_metrics_elapsed >= 5.0:
+			print("CAMERA_GAME_PERF ", JSON.stringify({"fps": camera_metrics_frames / camera_metrics_elapsed, "max_frame_ms": camera_metrics_max_delta * 1000.0}))
+			camera_metrics_elapsed = 0.0
+			camera_metrics_frames = 0
+			camera_metrics_max_delta = 0.0
 	_update_spin_repeat(dt)
 	layer.visible = game._startup_intro.finished
 	var now_usec := Time.get_ticks_usec()
@@ -506,8 +596,8 @@ func _process(dt: float) -> void:
 		diagnostic_time = 0.0
 	feedback.visible = Time.get_ticks_msec() < feedback_until_msec
 	flash.color.a = maxf(0.0,flash.color.a-dt*0.5)
-	var left: Dictionary = motion.side_status("left")
-	var right: Dictionary = motion.side_status("right")
+	var left: Dictionary = camera_motion.side_status("left",Time.get_ticks_msec()) if camera_input != null and not camera_visual_mode else motion.side_status("left")
+	var right: Dictionary = camera_motion.side_status("right",Time.get_ticks_msec()) if camera_input != null and not camera_visual_mode else motion.side_status("right")
 	if game.gamestate == game.gamestate_playing and (not left.get("ready",false) or not right.get("ready",false)):
 		var missing: Array[String] = []
 		if not left.get("ready",false): missing.append("L")
@@ -526,7 +616,7 @@ func _process(dt: float) -> void:
 	elif game.gamestate == game.gamestate_settings: guide = "A operates selected setting; Apply saves. B cancels changes and returns."
 	elif game.gamestate == game.gamestate_mapcomplete: guide = "Result: A retries this difficulty. B returns to songs."
 	hint.text = "L/ZL: left center | R/ZR: right center | A: confirm | B: cancel | +: pause | -: diagnostics\n" + guide + "\nLeft: %s   Right: %s%s" % [left.get("status","?"),right.get("status","?")," | "+frame_text if diagnostic else ""]
-	if recenter_direction == "auto" and hint.visible:
+	if camera_input == null and recenter_direction == "auto" and hint.visible:
 		hint.text += "\nTilt L: %s | R: %s" % ["tilt applied" if motion.auto_tilt_status("left")=="ready" else "estimating", "tilt applied" if motion.auto_tilt_status("right")=="ready" else "estimating"]
 	elif control_mode == "accel" and hint.visible:
 		hint.text += "\nAccel L: %s | R: %s (automatic reference; no hold required)" % [_accel_status_label("left"), _accel_status_label("right")]
@@ -584,7 +674,7 @@ func _state_changed() -> void:
 	if lan_panel != null and lan_panel.visible and game.gamestate != game.gamestate_mapselection: lan_panel.cancel_and_close()
 	motion.stop_rumble()
 	motion.set_haptics_paused(game.gamestate == game.gamestate_paused)
-	if game.gamestate == game.gamestate_playing: motion.request_recenter()
+	if game.gamestate == game.gamestate_playing: _request_recenter()
 	virtual_arm.reset()
 	shoulder_compensation.reset()
 	accel_height_assist.reset()
@@ -593,6 +683,7 @@ func _state_changed() -> void:
 	rotation_history.clear()
 	previous_state = game.gamestate
 	ready_frames = {"left":0,"right":0}
+	camera_valid = {"left":false,"right":false}
 	game.endscore.position.y = 1.65
 	game.endscore.scale = Vector3.ONE * 2.3
 	if game.gamestate == game.gamestate_mapselection:
@@ -701,7 +792,7 @@ func _input(event: InputEvent) -> void:
 		if event.is_action(action):
 			var pressed := Input.is_action_pressed(action)
 			if pressed and not recenter_pressed[side]:
-				var result: Dictionary = motion.request_recenter(side)
+				var result: Dictionary = _request_recenter(side)
 				if side in result.get("completed",[]): cut_feedback(side.to_upper()+" RECENTERED",0,true)
 				else: cut_feedback(side.to_upper()+": "+str(result.get("blocked",{}).get(side,"NOT READY")),0,false)
 			recenter_pressed[side] = pressed
@@ -928,8 +1019,16 @@ func _gyro_pose_on() -> bool:
 func _recenter_direction_name() -> String:
 	if recenter_direction == "auto":
 		var waiting: bool = motion.auto_tilt_status("left") != "ready" or motion.auto_tilt_status("right") != "ready"
+		if camera_input != null and not camera_visual_mode:
+			waiting = camera_motion.sample("left",Time.get_ticks_msec()) == null or camera_motion.sample("right",Time.get_ticks_msec()) == null
 		return "Auto tilt (waiting)" if waiting else "Auto tilt"
 	return {"diagonal":"Diagonal","up":"Up","forward":"Forward","down":"Down"}[recenter_direction]
+
+func _request_recenter(side: String = "") -> Dictionary:
+	if camera_input != null and not camera_visual_mode:
+		camera_motion.poll(Time.get_ticks_msec())
+		return camera_motion.request_recenter(side,recenter_direction,Time.get_ticks_msec())
+	return motion.request_recenter(side)
 
 func _recenter_input_frame(side: String = "left") -> Basis:
 	if recenter_direction == "auto": return motion.get_auto_tilt_frame(side)
@@ -958,7 +1057,7 @@ func _recentered_orientation(relative: Basis, saber: LightSaber) -> Basis:
 func _cycle_recenter_direction() -> void:
 	recenter_direction = RECENTER_DIRECTIONS[(RECENTER_DIRECTIONS.find(recenter_direction)+1)%RECENTER_DIRECTIONS.size()]
 	motion.set_auto_tilt_enabled(recenter_direction == "auto")
-	motion.request_recenter()
+	_request_recenter()
 	virtual_arm.reset(); shoulder_compensation.reset(); accel_height_assist.reset()
 	rotation_history.clear()
 	ready_frames = {"left":0,"right":0}
@@ -985,6 +1084,7 @@ func _select_control_mode(mode: String) -> void:
 	# Invalidate both trajectories and seed after the new grip pose, then require
 	# two fresh frames. This is not a stationary calibration gate.
 	revisions = {"left":-1,"right":-1}
+	camera_valid = {"left":false,"right":false}
 	for saber in [game.left_saber,game.right_saber]:
 		saber.set_swingcast_enabled(false)
 		saber.controller.set_meta("switch_pose_valid", false)
