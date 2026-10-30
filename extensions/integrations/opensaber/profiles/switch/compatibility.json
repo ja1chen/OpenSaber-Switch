@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "host_godot": "4.8.dev7.official.c971f93e7",
+  "native_module_baseline": "native/module-baseline.txt",
+  "game_version": "0.3.48-intro3",
+  "platform": "switch",
+  "runtime_bridge": "extensions/integrations/opensaber/runtime/original_bridge.gd",
+  "native_engine_source": "native/restore_engine.py"
+}

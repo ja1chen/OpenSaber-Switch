@@ -1,8 +1,15 @@
 /build/
+/local/
+/evidence/
+/native/evidence/
 /.local-tools/
 /native/engine/
 __pycache__/
 *.pyc
 .DS_Store
 *.keystore
-/nsp-builder4/builder/vendor/rsa_keys.h
+
+# Locally generated verification materials are never tracked.
+**/[Ee][Vv][Ii][Dd][Ee][Nn][Cc][Ee]*/
+**/[Vv][Aa][Ll][Ii][Dd][Aa][Tt][Ii][Oo][Nn]*/
+*.log

@@ -5,12 +5,23 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from workspace import require_current
+CURRENT = HERE.parent.parent / 'build/intermediate/current/native'
 
 p = argparse.ArgumentParser(description=__doc__)
-p.add_argument('--build', type=Path, required=True)
-p.add_argument('--stage', type=Path, required=True)
-p.add_argument('--output', type=Path, required=True)
+p.add_argument('--build', type=Path, default=CURRENT / 'mesa-build')
+p.add_argument('--stage', type=Path, default=CURRENT / 'mesa-stage')
+p.add_argument('--output', type=Path, default=CURRENT / 'mesa-sdk')
 a = p.parse_args()
+try:
+    a.build = require_current(a.build, 'Mesa build')
+    a.stage = require_current(a.stage, 'Mesa stage')
+    a.output = require_current(a.output, 'Mesa SDK output')
+except ValueError as exc: raise SystemExit(str(exc))
 if a.output.exists():
     raise SystemExit('Refusing to overwrite SDK output')
 options = {x['name']: x['value'] for x in json.loads((a.build / 'meson-info/intro-buildoptions.json').read_text())}

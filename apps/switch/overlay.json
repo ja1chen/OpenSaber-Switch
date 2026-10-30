@@ -1,0 +1,197 @@
+{
+  "format_version": 1,
+  "overlay": [
+    {
+      "source": "extensions/modes/motion_saber/accel_height_assist.gd",
+      "target": "switch_adapter/accel_height_assist.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/audio_loader.gd",
+      "target": "switch_adapter/audio_loader.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/audio_restart_gate.gd",
+      "target": "switch_adapter/audio_restart_gate.gd"
+    },
+    {
+      "source": "extensions/modes/calibration/auto_tilt_center.gd",
+      "target": "switch_adapter/auto_tilt_center.gd"
+    },
+    {
+      "source": "extensions/core/godot/beatmap_v4.gd",
+      "target": "switch_adapter/beatmap_v4.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/bounded_import_transport.gd",
+      "target": "switch_adapter/bounded_import_transport.gd"
+    },
+    {
+      "source": "extensions/modes/motion_saber/bounded_shoulder_compensation.gd",
+      "target": "switch_adapter/bounded_shoulder_compensation.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/bounded_upload_request.gd",
+      "target": "switch_adapter/bounded_upload_request.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/catalog_http.gd",
+      "target": "switch_adapter/catalog_http.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/catalog_policy.gd",
+      "target": "switch_adapter/catalog_policy.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/cover_loader.gd",
+      "target": "switch_adapter/cover_loader.gd"
+    },
+    {
+      "source": "extensions/core/godot/cover_policy.gd",
+      "target": "switch_adapter/cover_policy.gd"
+    },
+    {
+      "source": "apps/switch/assets/fonts/FONT-PROVENANCE.json",
+      "target": "switch_adapter/fonts/FONT-PROVENANCE.json"
+    },
+    {
+      "source": "apps/switch/assets/fonts/NotoSansCJKsc-Regular.otf",
+      "target": "switch_adapter/fonts/NotoSansCJKsc-Regular.otf"
+    },
+    {
+      "source": "apps/switch/assets/fonts/OFL.txt",
+      "target": "switch_adapter/fonts/OFL.txt"
+    },
+    {
+      "source": "extensions/platforms/switch/game_motion_input.gd",
+      "target": "switch_adapter/game_motion_input.gd"
+    },
+    {
+      "source": "extensions/inputs/joycon/gyro_pose_tracker.gd",
+      "target": "switch_adapter/gyro_pose_tracker.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/home_browser.gd",
+      "target": "switch_adapter/home_browser.gd"
+    },
+    {
+      "source": "extensions/inputs/joycon/immediate_motion_runtime.gd",
+      "target": "switch_adapter/immediate_motion_runtime.gd"
+    },
+    {
+      "source": "apps/switch/assets/intro/SOURCE.json",
+      "target": "switch_adapter/intro/SOURCE.json"
+    },
+    {
+      "source": "apps/switch/assets/intro/clip.frames",
+      "target": "switch_adapter/intro/clip.frames"
+    },
+    {
+      "source": "apps/switch/assets/intro/clip.wav",
+      "target": "switch_adapter/intro/clip.wav"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/intro_probe.gd",
+      "target": "switch_adapter/intro_probe.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/intro_round_corners.gdshader",
+      "target": "switch_adapter/intro_round_corners.gdshader"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/lan_import_panel.gd",
+      "target": "switch_adapter/lan_import_panel.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/lan_import_session.gd",
+      "target": "switch_adapter/lan_import_session.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/lan_import_transport.gd",
+      "target": "switch_adapter/lan_import_transport.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/left_stick_icon.gd",
+      "target": "switch_adapter/left_stick_icon.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/local_stopwatch.gd",
+      "target": "switch_adapter/local_stopwatch.gd"
+    },
+    {
+      "source": "extensions/platforms/switch/motion_diagnostics.gd",
+      "target": "switch_adapter/motion_diagnostics.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/original_bridge.gd",
+      "target": "switch_adapter/original_bridge.gd"
+    },
+    {
+      "source": "extensions/platforms/switch/render_preparation.gd",
+      "target": "switch_adapter/render_preparation.gd"
+    },
+    {
+      "source": "extensions/core/godot/resource_guard.gd",
+      "target": "switch_adapter/resource_guard.gd"
+    },
+    {
+      "source": "extensions/modes/motion_saber/rotation_only_cut_guard.gd",
+      "target": "switch_adapter/rotation_only_cut_guard.gd"
+    },
+    {
+      "source": "extensions/platforms/switch/runtime_performance.gd",
+      "target": "switch_adapter/runtime_performance.gd"
+    },
+    {
+      "source": "extensions/core/godot/safe_song_install.gd",
+      "target": "switch_adapter/safe_song_install.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/song_preview.gd",
+      "target": "switch_adapter/song_preview.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/song_timing.gd",
+      "target": "switch_adapter/song_timing.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/song_title_fonts.gd",
+      "target": "switch_adapter/song_title_fonts.gd"
+    },
+    {
+      "source": "extensions/core/godot/stage_colors.gd",
+      "target": "switch_adapter/stage_colors.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/stage_lighting.gd",
+      "target": "switch_adapter/stage_lighting.gd"
+    },
+    {
+      "source": "extensions/core/godot/stage_rotation.gd",
+      "target": "switch_adapter/stage_rotation.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/startup_intro.gd",
+      "target": "switch_adapter/startup_intro.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/timing_diagnostics.gd",
+      "target": "switch_adapter/timing_diagnostics.gd"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/tv_panel.gdshader",
+      "target": "switch_adapter/tv_panel.gdshader"
+    },
+    {
+      "source": "extensions/integrations/opensaber/runtime/tv_style.gd",
+      "target": "switch_adapter/tv_style.gd"
+    },
+    {
+      "source": "extensions/modes/motion_saber/virtual_arm_model.gd",
+      "target": "switch_adapter/virtual_arm_model.gd"
+    },
+    {
+      "source": "extensions/modes/motion_saber/virtual_arm_score_guard.gd",
+      "target": "switch_adapter/virtual_arm_score_guard.gd"
+    }
+  ]
+}

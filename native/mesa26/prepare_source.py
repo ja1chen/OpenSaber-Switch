@@ -1,45 +1,43 @@
 #!/usr/bin/env python3
-"""Verify and extract the pinned Mesa archive, then apply only declared patches."""
+"""Export the pinned Mesa submodule and apply only declared project patches."""
 import argparse
 import hashlib
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import Path
+import shutil
 import subprocess
-import tarfile
+import sys
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from source_checkout import export_submodule
+from workspace import require_current
+
+CURRENT = HERE.parent.parent / 'build/intermediate/current/native'
 p = argparse.ArgumentParser(description=__doc__)
-p.add_argument('--archive', type=Path, required=True)
-p.add_argument('--output', type=Path, required=True)
+p.add_argument('--output', type=Path, default=CURRENT / 'mesa-source')
 a = p.parse_args()
-m = json.loads((HERE / 'SOURCES.json').read_text())
-if hashlib.sha256(a.archive.read_bytes()).hexdigest() != m['archive_sha256']:
-    raise SystemExit('Mesa archive hash mismatch')
-if a.output.exists():
-    raise SystemExit('Refusing to overwrite source output')
-for name, sha in m['patches'].items():
-    if hashlib.sha256((HERE / name).read_bytes()).hexdigest() != sha:
-        raise SystemExit('Patch hash mismatch: ' + name)
-with tarfile.open(a.archive) as t:
-    # The fixed archive has only ordinary files/directories. No links or devices.
-    members = t.getmembers()
-    for x in members:
-        parts = PurePosixPath(x.name).parts
-        if not parts or parts[0] != 'mesa-switch-' + m['commit'] or '..' in parts or not (x.isdir() or x.isfile()):
-            raise SystemExit('Unexpected archive member: ' + x.name)
-    a.output.mkdir(parents=True)
-    for x in members:
-        target = a.output.joinpath(*PurePosixPath(x.name).parts[1:])
-        if x.isdir():
-            target.mkdir(parents=True, exist_ok=True)
-        else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with t.extractfile(x) as src, target.open('xb') as dst:
-                import shutil
-                shutil.copyfileobj(src, dst)
-            target.chmod(x.mode & 0o777)
-for name in m['patches']:
-    subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-i', str((HERE / name).resolve())], cwd=a.output, check=True)
-if (a.output / 'VERSION').read_text().strip() != m['mesa_version']:
-    raise SystemExit('Unexpected Mesa version')
-print(json.dumps({'mesa_version': m['mesa_version'], 'commit': m['commit'], 'failures': []}))
+try:
+    out = require_current(a.output, 'Mesa source output')
+    if a.output.is_symlink() or out.exists():
+        raise ValueError('Refusing to overwrite source output')
+    lock = json.loads((HERE.parent.parent / 'native/source-locks/mesa-switch.json').read_text())
+    for name, sha in lock['patches'].items():
+        if hashlib.sha256((HERE / name).read_bytes()).hexdigest() != sha:
+            raise ValueError('Patch hash mismatch: ' + name)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    staging = out.with_name(out.name + '-restore-staging')
+    staging.mkdir(exist_ok=False)
+    try:
+        export_submodule('mesa-switch', lock['commit'], staging)
+        for name in lock['patches']:
+            subprocess.run(['patch', '--batch', '--fuzz=0', '-p1', '-i', str((HERE / name).resolve())], cwd=staging, check=True)
+        if (staging / 'VERSION').read_text().strip() != lock['mesa_version']:
+            raise ValueError('Unexpected Mesa version')
+        staging.rename(out)
+    except BaseException:
+        shutil.rmtree(staging)
+        raise
+except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+    raise SystemExit(str(exc))
+print(json.dumps({'mesa_version': lock['mesa_version'], 'commit': lock['commit'], 'failures': []}))

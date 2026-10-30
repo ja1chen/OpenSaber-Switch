@@ -1,0 +1,7 @@
+format_version = 1
+id = "switch"
+platform = "switch"
+inputs = ["joycon"]
+modes = ["motion_saber", "calibration"]
+integration_profile = "extensions/integrations/opensaber/profiles/switch"
+overlay_manifest = "apps/switch/overlay.json"

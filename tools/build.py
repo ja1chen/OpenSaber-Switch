@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Portable game-source build/repack entry points; Python 3.10+.
-NSP input recovery additionally uses an existing liblz4 shared library.
 No download, device access, keys, installation or security configuration changes.
 """
 from pathlib import Path
 import argparse, hashlib, json, os, shutil, subprocess, sys, tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-GAME = ROOT / "game"
 APP_TITLE = "OpenSaber"
 # JPEG copy of the upstream 256px Open Saber logo, shared by NRO and NSP.
-APP_ICON = GAME / "packaging/icon.jpg"
-sys.path.insert(0, str(GAME / "packaging"))
+APP = ROOT / "apps/switch"
+APP_ICON = APP / "packaging/icon.jpg"
+sys.path.insert(0, str(APP / "packaging"))
 import verify_nro as v
 from patch_arm_pack035 import unpack, pack
+from app_config import load_switch_app
 BASE_SHA = "1789cf568196bbf3df0c295e7052ebffe589fa1ced2b97d69bf7935cb88db6d4"
 PROGRAM_SHA = "f73ed63b78cab30003117f082759b08b61707e0a50b32d1ed6cbfea7cb9f5132"
 FONT = "switch_adapter/fonts/NotoSansCJKsc-Regular.otf"
@@ -76,16 +76,23 @@ def godot_env(home):
 def require_host(godot, env, dry):
     if dry: return
     version = subprocess.check_output([godot,"--version"],env=env,text=True).strip()
-    if not version.startswith("4.8.dev7.") or "c971f93e7" not in version:
-        raise SystemExit("Wrong Godot version: "+version+"; require official 4.8-dev7.")
+    compatibility=json.loads((ROOT/"extensions/integrations/opensaber/profiles/switch/compatibility.json").read_text())
+    if compatibility.get("format_version")!=1 or version != compatibility.get("host_godot"):
+        raise SystemExit("Wrong Godot version: "+version+"; require the Switch integration profile host.")
     print("HOST", version)
 
 def parse_base(path):
     raw = v.read_bounded(path)
-    v.require(v.sha256(raw) == BASE_SHA, "Fast path requires the exact delivered 0.3.8-controls NRO (not a builder).")
+    v.require(v.sha256(raw) == BASE_SHA, "Repack requires the exact pinned base NRO; its SHA-256 does not match.")
     parsed = v.parse_nro(raw, require_pinned_program=False)
     v.require(v.sha256(parsed["program"]) == PROGRAM_SHA, "Native program identity mismatch")
     return parsed
+
+def adapter_source(name):
+    _,overlay=load_switch_app(ROOT)
+    matches=[ROOT/item["source"] for item in overlay if item["target"]=="switch_adapter/"+name]
+    v.require(len(matches)==1, "Missing or duplicate adapter source: "+name)
+    return matches[0]
 
 def test_installer(godot, tmp, out, dry=False):
     # macOS /var is a symlink; keep the installer's real-path safety check intact.
@@ -95,9 +102,9 @@ def test_installer(godot, tmp, out, dry=False):
     installer_project=tmp/"installer";installer_project.mkdir()
     (installer_project/"adapter").mkdir()
     for script in ("safe_song_install.gd","beatmap_v4.gd"):
-        shutil.copy2(GAME/"adapter"/script,installer_project/"adapter"/script)
-    shutil.copytree(GAME/"tests/fixtures/song_install",installer_project/"tests/fixtures/song_install")
-    shutil.copy2(GAME/"tests/test_safe_song_install.gd",installer_project/"tests/test_safe_song_install.gd")
+        shutil.copy2(adapter_source(script),installer_project/"adapter"/script)
+    shutil.copytree(ROOT/"tests/fixtures/song_install",installer_project/"tests/fixtures/song_install")
+    shutil.copy2(ROOT/"tests/contracts/test_safe_song_install.gd",installer_project/"tests/test_safe_song_install.gd")
     (installer_project/"project.godot").write_text('[application]\nconfig/name="OfflineSafeSongInstallerTest"\n')
     command=[godot,"--headless","--path",str(installer_project),"--script","res://tests/test_safe_song_install.gd"]
     if dry:run(command,dry=True)
@@ -105,7 +112,7 @@ def test_installer(godot, tmp, out, dry=False):
         log_path=out/"safe_song_install.log"
         with log_path.open("w") as log:
             result=subprocess.run(command,env=godot_env(tmp/"installer-home"),stdout=log,stderr=subprocess.STDOUT,text=True,timeout=300)
-        if result.returncode:raise SystemExit("Failed safe_song_install; inspect build/test-logs")
+        if result.returncode:raise SystemExit("Failed safe_song_install; inspect build/intermediate/current/test-logs")
         verify_test_result("safe_song_install",log_path.read_text())
         print("PASSED safe_song_install (host only)")
 
@@ -113,27 +120,19 @@ def main():
     if not __debug__: raise SystemExit("Do not run Python with -O.")
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd",required=True)
-    p=sub.add_parser("compose");p.add_argument("--output",type=Path,default=ROOT/"build/project");p.add_argument("--dry-run",action="store_true")
-    p=sub.add_parser("export");p.add_argument("--project",type=Path,default=ROOT/"build/project");p.add_argument("--output",type=Path,default=ROOT/"build/game.pck");p.add_argument("--godot");p.add_argument("--dry-run",action="store_true")
-    p=sub.add_parser("repack");p.add_argument("--base-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",default="0.3.8-local")
-    p=sub.add_parser("assemble");p.add_argument("--program-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",default="0.3.8-native")
+    current=ROOT/"build/intermediate/current"
+    p=sub.add_parser("compose");p.add_argument("--output",type=Path,default=current/"project");p.add_argument("--dry-run",action="store_true")
+    p=sub.add_parser("export");p.add_argument("--project",type=Path,default=current/"project");p.add_argument("--output",type=Path,default=current/"game.pck");p.add_argument("--godot");p.add_argument("--dry-run",action="store_true")
+    p=sub.add_parser("repack");p.add_argument("--base-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",required=True,help="NRO display version, nonempty UTF-8 under 16 bytes");p.add_argument("--release",action="store_true",help="require committed, clean release inputs")
+    p=sub.add_parser("assemble");p.add_argument("--program-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",required=True,help="NRO display version, nonempty UTF-8 under 16 bytes");p.add_argument("--release",action="store_true",help="require committed, clean release inputs")
     p=sub.add_parser("test");p.add_argument("--pck",type=Path,required=True);p.add_argument("--godot");p.add_argument("--dry-run",action="store_true")
     p=sub.add_parser("inspect");p.add_argument("nro",type=Path)
-    p=sub.add_parser("nsp-prepare");p.add_argument("--nro",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",required=True);p.add_argument("--lz4-library")
-    p=sub.add_parser("nsp-builder");p.add_argument("--project",type=Path,required=True);p.add_argument("--devkitpro",type=Path,required=True);p.add_argument("--output",type=Path,required=True)
     args=ap.parse_args()
-    if args.cmd=="nsp-prepare":
-        from prepare_nsp import prepare
-        print(json.dumps(prepare(args.nro,args.output,args.version,args.lz4_library),indent=2))
-    elif args.cmd=="nsp-builder":
-        from prepare_nsp import build_builder
-        print(json.dumps(build_builder(args.project,args.devkitpro,args.output),indent=2))
-    elif args.cmd=="compose":
+    if args.cmd=="compose":
         v.require(not args.output.exists(), "Compose output must be a NEW directory")
-        font=GAME/"adapter/fonts/NotoSansCJKsc-Regular.otf"
+        font=APP/"assets/fonts/NotoSansCJKsc-Regular.otf"
         v.require(font.is_file(), "Extract the CJK font asset ZIP beside the source ZIP first")
-        if not args.dry_run: args.output.parent.mkdir(parents=True,exist_ok=True)
-        run([sys.executable,GAME/"tools/compose.py",args.output.resolve()],dry=args.dry_run)
+        run([sys.executable,ROOT/"tools/compose.py",args.output.resolve()],dry=args.dry_run)
     elif args.cmd=="export":
         project=args.project.resolve();out=args.output.resolve()
         v.require(not out.exists(), "Choose a new PCK output; no overwrite")
@@ -161,8 +160,10 @@ def main():
             out.parent.mkdir(parents=True,exist_ok=True);v.write_new(out,final)
             print(json.dumps({"pck_sha256":v.sha256(final),"entries":len(files),"raw_cjk_bytes":len(font),"hardware_verified":False},indent=2))
     elif args.cmd in ("repack","assemble"):
+        if args.release:
+            from verify_dependencies import verify_release
+            verify_release()
         v.require(not args.output.exists() and not args.output.is_symlink(),"Refusing to overwrite NRO")
-        v.require(not args.output.with_suffix(".build.json").exists(),"Refusing to overwrite build report")
         v.c_text(args.version,16,"version")
         pck=v.read_bounded(args.pck);files=unpack(pck)
         v.require(FONT in files and len(files[FONT])==16437296,"PCK lacks raw complete CJK font; use export command")
@@ -173,32 +174,37 @@ def main():
             v.require(len(program)>=0x80 and program[0x10:0x14]==b"NRO0","Not a plain elf2nro program")
             import struct
             v.require(struct.unpack_from("<I",program,0x18)[0]==len(program),"Program NRO has an asset trailer or invalid size")
-            nacp=(GAME/"packaging/control.nacp").read_bytes()
+            nacp=(APP/"packaging/control.nacp").read_bytes()
         icon=APP_ICON.read_bytes()
         nacp=v.edit_nacp(nacp,APP_TITLE,None,args.version)
         result=v.assemble(program,icon,nacp,v.build_romfs(pck))
         parsed=v.parse_nro(result,require_pinned_program=False)
         v.require(parsed["program"]==program and parsed["pck"]==pck and parsed["assets"]["nacp"]==nacp and parsed["assets"]["icon"]==icon,"Assembly roundtrip differs")
         args.output.parent.mkdir(parents=True,exist_ok=True);v.write_new(args.output,result)
-        report={"nro_sha256":v.sha256(result),"pck_sha256":v.sha256(pck),"program_sha256":v.sha256(program),"native_reused":args.cmd=="repack","hardware_verified":False,"version":args.version,"title":APP_TITLE,"icon_sha256":v.sha256(icon)}
-        v.write_new(args.output.with_suffix(".build.json"),(json.dumps(report,indent=2)+"\n").encode());print(json.dumps(report,indent=2))
+        report={"nro_sha256":v.sha256(result),"pck_sha256":v.sha256(pck),"program_sha256":v.sha256(program),"hardware_verified":False,"version":args.version,"title":APP_TITLE,"icon_sha256":v.sha256(icon)}
+        print(f"Built {args.output} ({args.version})")
+        print(f"NRO SHA-256: {report['nro_sha256']}")
+        print(f"PCK SHA-256: {report['pck_sha256']}")
+        print(f"Program SHA-256: {report['program_sha256']}")
+        print("Native program source: " + ("standalone NRO" if args.cmd == "assemble" else "pinned base NRO"))
+        print("Hardware verified: false")
     elif args.cmd=="inspect":
         raw=v.read_bounded(args.nro);p=v.parse_nro(raw,require_pinned_program=False)
         v.verify_pck(p["pck"])
         print(json.dumps({"nro_sha256":v.sha256(raw),"program_sha256":v.sha256(p["program"]),"pck_sha256":v.sha256(p["pck"]),"metadata":v.metadata(p["assets"]["nacp"]),"icon_sha256":v.sha256(p["assets"]["icon"]),"hardware_verified":False},indent=2))
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
-        out=ROOT/"build/test-logs";out.mkdir(parents=True,exist_ok=True)
+        out=ROOT/"build/intermediate/current/test-logs";out.mkdir(parents=True,exist_ok=True)
         tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("motion_history",[]),("center_walls",[]),("presentation_controls",[]),("recenter_frames",[]),("auto_tilt",[]),("home_browser",[]),("menu_navigation",[]),("recent_played",[]),("song_preview",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[]),("stage_colors",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:
                 env=godot_env(Path(tmp)/"home"/name)
-                command=[godot,"--headless","--path",str(empty),"--main-pack",str(pck),"--script",str(GAME/"tests/controls038"/(name+".gd")),*extra]
+                command=[godot,"--headless","--path",str(empty),"--main-pack",str(pck),"--script",str(ROOT/"tests/contracts/controls038"/(name+".gd")),*extra]
                 if args.dry_run:run(command,dry=True);continue
                 result=subprocess.run(command,env=env,capture_output=True,text=True,timeout=180)
                 (out/(name+".log")).write_text(result.stdout+result.stderr)
-                if result.returncode:raise SystemExit("Failed "+name+"; inspect build/test-logs")
+                if result.returncode:raise SystemExit("Failed "+name+"; inspect build/intermediate/current/test-logs")
                 verify_test_result(name,result.stdout+result.stderr)
                 print("PASSED",name,"(host only)")
             test_installer(godot,Path(tmp),out,args.dry_run)

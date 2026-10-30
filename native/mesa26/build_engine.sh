@@ -3,21 +3,19 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-: "${NX_ENGINE_DIR:?Set independent restored engine directory}"
-: "${NX_MESA26_PREFIX:?Set verified staged Mesa26 SDK}"
-: "${NX_MESA26_OUT:?Set new native return directory}"
+CURRENT="$ROOT/build/intermediate/current/native"
+NX_ENGINE_DIR="${NX_ENGINE_DIR:-$CURRENT/engine}"
+NX_MESA26_PREFIX="${NX_MESA26_PREFIX:-$CURRENT/mesa-sdk}"
+NX_MESA26_OUT="${NX_MESA26_OUT:-$CURRENT/mesa-return}"
+python3 "$ROOT/native/workspace.py" "$NX_ENGINE_DIR" "$NX_MESA26_PREFIX" "$NX_MESA26_OUT"
+[ -d "$NX_MESA26_PREFIX" ] || { echo 'Mesa SDK workspace is missing.' >&2; exit 1; }
+: "${DEVKITPRO:?Set pinned DEVKITPRO}"
+export NX_ENGINE_DIR NX_MESA26_PREFIX
 if [ -e "$NX_MESA26_OUT" ]; then echo 'Native return output already exists' >&2; exit 1; fi
+python3 "$ROOT/native/verify_engine.py" --engine "$NX_ENGINE_DIR"
 mkdir -p "$NX_MESA26_OUT"
 export PATH="/opt/saber-python/bin:${DEVKITPRO:?Set pinned DEVKITPRO}/tools/bin:$DEVKITPRO/devkitA64/bin:$PATH"
-python3 - "$ROOT" "$NX_ENGINE_DIR" <<'PY'
-import hashlib,json,sys
-from pathlib import Path
-root,engine=map(Path,sys.argv[1:])
-for name,sha in json.loads((root/'native/OVERLAY-SHA256.json').read_text()).items():
- for path in (root/'native/overlay'/name,engine/name):
-  if hashlib.sha256(path.read_bytes()).hexdigest()!=sha:raise SystemExit('Overlay mismatch: '+str(path))
-PY
-python3 "$ROOT/native/cloud-build/verify.py" --toolchain > "$NX_MESA26_OUT/toolchain.json"
+python3 "$ROOT/native/verify_toolchain.py" > "$NX_MESA26_OUT/toolchain.json"
 bash "$ROOT/native/build_native.sh" 2>&1 | tee "$NX_MESA26_OUT/build.log"
 cp "$NX_ENGINE_DIR/bin/godot.nx.template_release.arm64.elf" "$NX_MESA26_OUT/"
 elf2nro "$NX_MESA26_OUT/godot.nx.template_release.arm64.elf" "$NX_MESA26_OUT/native-program.nro"

@@ -1,3 +1,0 @@
-Roboto Medium: Copyright 2011 Google Inc. All Rights Reserved.
-Roboto Mono Medium: Copyright 2015 Google Inc. All Rights Reserved.
-Both font name tables identify Apache License 2.0.

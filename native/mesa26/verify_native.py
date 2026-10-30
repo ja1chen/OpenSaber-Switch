@@ -6,13 +6,19 @@ import json
 from pathlib import Path
 import re
 import struct
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'native'))
+from workspace import require_current
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--return-dir', type=Path, required=True)
 p.add_argument('--output', type=Path, required=True)
 a = p.parse_args()
-out = a.return_dir
+try:
+    out = require_current(a.return_dir, 'Native return directory')
+    a.output = require_current(a.output, 'Native verification output')
+except ValueError as exc: raise SystemExit(str(exc))
 
 def require(ok, message):
     if not ok:
@@ -49,7 +55,7 @@ build_id = re.search(r'Build ID:\s*(\w+)', (out / 'readelf.txt').read_text()).gr
 require(nro[0x40:0x40 + len(bytes.fromhex(build_id))] == bytes.fromhex(build_id), 'ELF/NRO build ID mismatch')
 manifest = json.loads((out / 'MESA26-BUILD.json').read_text())
 identity = manifest['build_id'].encode()
-for marker in (b'NATIVE_STARTUP_FIX_1', b'gles.scene.default_shader.bind.skipped_unused', b'MESA26_NVC0_SO_HITS', identity):
+for marker in (b'NATIVE_STARTUP_FIX_1', b'gles.scene.default_shader.bind.skipped_unused', b'get_render_status', b'MESA26_NVC0_SO_HITS', identity):
     require(marker in elf and marker in nro, 'Missing build marker: ' + marker.decode())
 require(b'gles.scene.default_shader.bind.begin\x00' not in nro, 'Unused eager bind remains')
 flags = json.loads((out / 'scons-env.json').read_text())
@@ -59,8 +65,13 @@ for name in manifest['link_archives']:
 for name in ('libEGL.a', 'libGLESv2.a', 'libglapi.a', 'libdrm_nouveau.a'):
     require('/opt/devkitpro/portlibs/switch/lib/' + name not in linkmap, 'Linked old driver: ' + name)
 modules = set(re.findall(r'#define MODULE_(\w+)_ENABLED', (out / 'modules_enabled.gen.h').read_text()))
-baseline = set(re.findall(r'#define MODULE_(\w+)_ENABLED', (ROOT / 'native/evidence/modules_enabled.gen.h').read_text()))
+baseline = {line for line in (ROOT / 'native/module-baseline.txt').read_text().splitlines() if line and not line.startswith('#')}
 require(modules == baseline, 'Native module set changed')
+required_modules = ('csg', 'noise', 'freetype', 'text_server_adv', 'gdscript', 'godot_physics_3d')
+registered = (out / 'register_module_types.gen.cpp').read_text()
+for module in required_modules:
+    require(flags.get('module_' + module + '_enabled') is True, 'Required module disabled in SCons: ' + module)
+    require('initialize_' + module + '_module' in registered, 'Required module not registered: ' + module)
 for key, value in {'platform': 'nx', 'arch': 'arm64', 'target': 'template_release', 'production': True, 'optimize': 'size', 'lto': 'full', 'debug_symbols': False, 'rendering_device': False, 'opengl3': True}.items():
     require(flags[key] == value, 'Native option mismatch: ' + key)
 require((out / 'OVERLAY-SHA256.json').read_bytes() == (ROOT / 'native/OVERLAY-SHA256.json').read_bytes(), 'Overlay identity changed after build')

@@ -1,13 +1,32 @@
 #!/usr/bin/env python3
-"""Verify both source ZIPs were merged intact. Reads only the listed files."""
-from pathlib import Path
-import hashlib,json,sys
-root=Path(__file__).resolve().parents[1]
-manifest=json.loads((root/'SOURCE-SHA256.json').read_text())
-bad=[]
-for name,want in manifest.items():
- p=root/name
- if p.is_symlink() or not p.is_file():bad.append(name+': missing or symlink');continue
- if hashlib.sha256(p.read_bytes()).hexdigest()!=want:bad.append(name+': hash mismatch')
-print(json.dumps({'files':len(manifest),'errors':bad,'complete':not bad},indent=2))
-sys.exit(1 if bad else 0)
+"""Verify a supplied SHA-256 source manifest against a chosen local root."""
+from pathlib import Path, PurePosixPath
+import argparse
+import hashlib
+import json
+import re
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('manifest', type=Path, help='JSON object mapping relative paths to SHA-256')
+parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+args = parser.parse_args()
+root = args.root.resolve()
+manifest = json.loads(args.manifest.read_text())
+if not isinstance(manifest, dict):
+    raise SystemExit('Manifest must be an object mapping paths to SHA-256.')
+errors = []
+for name, wanted in manifest.items():
+    if not isinstance(name, str) or not isinstance(wanted, str) or not re.fullmatch(r'[0-9a-f]{64}', wanted):
+        errors.append('Invalid manifest entry')
+        continue
+    rel = PurePosixPath(name)
+    if not name or rel.is_absolute() or '..' in rel.parts or str(rel) != name:
+        errors.append(name + ': unsafe path')
+        continue
+    path = root.joinpath(*rel.parts)
+    if path.is_symlink() or not path.is_file() or root not in path.resolve().parents:
+        errors.append(name + ': missing, symlink, or outside root')
+    elif hashlib.sha256(path.read_bytes()).hexdigest() != wanted:
+        errors.append(name + ': hash mismatch')
+print(json.dumps({'files': len(manifest), 'errors': errors, 'complete': not errors}, indent=2))
+raise SystemExit(1 if errors else 0)

@@ -1,0 +1,660 @@
+{
+  "format_version": 1,
+  "steps": [
+    {
+      "path": "project.godot",
+      "before_sha256": "a997cc5ef2504853083abde49a8e57740bc671e23ea69e807374161bba1ebc73",
+      "after_sha256": "ae010cb1860059808bd6d3f2207f051eae41e1d03aed1ac3d70c97ef7eb4f3a4"
+    },
+    {
+      "path": "game/data/background/endpath.obj",
+      "before_sha256": "1ae4b012b133add4453bf39ed496b3b88ea4464b61f19aea26e42d08a72256f9",
+      "after_sha256": "7526e4f86921de7dfe6a31007ef6a68564fa9312ad0eff90a3ce3074c7c526f9"
+    },
+    {
+      "path": "game/BeepSaber_Game.tscn",
+      "before_sha256": "6ac514f12581a101c514f263cd38f2ff0fbca2050b14bc515e3e9107e8aeef02",
+      "after_sha256": "091f27400ffd434a8fee6de47de55cedbd3330d5ded3189269b662816767abcf"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before_sha256": "fe85220d93d69c0ce15d02ebe99b4a820f1daba24f34afc4019b1a72b76053c8",
+      "after_sha256": "c789939676b712a65d35f4f864e2932d61756412ea1f1958929d7b873a37eec6"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before_sha256": "c789939676b712a65d35f4f864e2932d61756412ea1f1958929d7b873a37eec6",
+      "after_sha256": "18017239dd76874ae72846b31541dc6b55df2837d6c5e8a9401adc97eac828ef"
+    },
+    {
+      "path": "game/Arc/Arc.gd",
+      "before_sha256": "0034dca9ad64bcff46e998d6fbfcea24982934846743c88d8756abc8bac7043b",
+      "after_sha256": "fc03ab509fb55bb143c867ddaef3f21b9f876c543a27cecbf2ce75ff8ca09d61"
+    },
+    {
+      "path": "game/event_driver.gd",
+      "before_sha256": "313693a0922492f70c55c02a3f58abd466380f0a09c4a3d2c29c847d155caf72",
+      "after_sha256": "8be6074d5214f9787ccea4f1e1402a87480976750a51e26da6ecd3eb624ee027"
+    },
+    {
+      "path": "game/scripts/GameState/GameState.gd",
+      "before_sha256": "f747c20398d3cfd04e79649a8847527487fbab3e70e6c39e5e77f7724707f157",
+      "after_sha256": "f747c20398d3cfd04e79649a8847527487fbab3e70e6c39e5e77f7724707f157"
+    },
+    {
+      "path": "game/scripts/GameState/MapComplete.gd",
+      "before_sha256": "8882a27f7b30268755154974c308dc6858c3bae8fbdf63a0d50384dece18d67b",
+      "after_sha256": "8882a27f7b30268755154974c308dc6858c3bae8fbdf63a0d50384dece18d67b"
+    },
+    {
+      "path": "game/scripts/GameState/MapSelection.gd",
+      "before_sha256": "38441e42d085d23d7cafeeef7d5a71f50708abce03fd3763738947d43926f00d",
+      "after_sha256": "38441e42d085d23d7cafeeef7d5a71f50708abce03fd3763738947d43926f00d"
+    },
+    {
+      "path": "game/scripts/GameState/NewHighscore.gd",
+      "before_sha256": "1a0501e0eae4cbe624841a27a6055f4d83d1cabf86d0e696429357e1e20c7791",
+      "after_sha256": "1a0501e0eae4cbe624841a27a6055f4d83d1cabf86d0e696429357e1e20c7791"
+    },
+    {
+      "path": "game/scripts/GameState/Paused.gd",
+      "before_sha256": "e124ce695a7c75646f6eae07b0fb17ac90604b15a1cf7edb526718b5802b7850",
+      "after_sha256": "789fd745fc5032c821ebb1060f9b8babaae802769c03840a3905fbd259ec972f"
+    },
+    {
+      "path": "game/scripts/GameState/Playing.gd",
+      "before_sha256": "f97301d5e1825cbca51d35fc33b8ffd5f84fa68ebdfdff5a8209d7ac665451b7",
+      "after_sha256": "f97301d5e1825cbca51d35fc33b8ffd5f84fa68ebdfdff5a8209d7ac665451b7"
+    },
+    {
+      "path": "game/scripts/GameState/Settings.gd",
+      "before_sha256": "fafc577675f80b9e4636886179834594e0f0e87fdea7307c1982858c8906c9d4",
+      "after_sha256": "fafc577675f80b9e4636886179834594e0f0e87fdea7307c1982858c8906c9d4"
+    },
+    {
+      "path": "game/scripts/GameState/MapSelection.gd",
+      "before_sha256": "38441e42d085d23d7cafeeef7d5a71f50708abce03fd3763738947d43926f00d",
+      "after_sha256": "e42807f875b8348693e9951334f7614e8fe952dc770805b99d34f313f5dec0df"
+    },
+    {
+      "path": "game/scripts/GameState/NewHighscore.gd",
+      "before_sha256": "1a0501e0eae4cbe624841a27a6055f4d83d1cabf86d0e696429357e1e20c7791",
+      "after_sha256": "c91a6581a8409f1de300844dfad168f58a278af913273104a149fdd8c99b83b7"
+    },
+    {
+      "path": "game/scripts/GameState/Settings.gd",
+      "before_sha256": "fafc577675f80b9e4636886179834594e0f0e87fdea7307c1982858c8906c9d4",
+      "after_sha256": "cca5f5da120d0b30a402db41536161be3717304cbd3ac4cb94b4b81ec9bca57a"
+    },
+    {
+      "path": "game/scripts/GameState/Playing.gd",
+      "before_sha256": "f97301d5e1825cbca51d35fc33b8ffd5f84fa68ebdfdff5a8209d7ac665451b7",
+      "after_sha256": "abfb8156d5f5749c237205496dfd15a15754531303c996041da7e6d97fff0009"
+    },
+    {
+      "path": "game/scripts/GameState/Playing.gd",
+      "before_sha256": "abfb8156d5f5749c237205496dfd15a15754531303c996041da7e6d97fff0009",
+      "after_sha256": "a60c8625dba0c5e96b7e29d79e3d83ae5c5c2fa87c9eb3f8ffc60303a100ccfe"
+    },
+    {
+      "path": "game/scripts/GameState/Playing.gd",
+      "before_sha256": "a60c8625dba0c5e96b7e29d79e3d83ae5c5c2fa87c9eb3f8ffc60303a100ccfe",
+      "after_sha256": "b218a4c7695c2c8fb94027d123646c40d012561d667ef7fd5d94bfcf245aa638"
+    },
+    {
+      "path": "game/BeatmapInfo/ObstacleInfo.gd",
+      "before_sha256": "1b91c52b507e5d7a4ad337f2b37f49a7113907f5a3765cce965d1317e50200a9",
+      "after_sha256": "396bb12ff441cd54acd3cac1baa77def5307396e72e3da893464d3b6a39ba409"
+    },
+    {
+      "path": "OQ_Toolkit/vr_autoload.gd",
+      "before_sha256": "9e945f6c61cddba6a8154f61b6c82a30efd8cf7b4474513c3a73351242793648",
+      "after_sha256": "40950bdb826477755ff8d53a1945cd64dcf887ba67b1a4303f99ec2239ef7b2d"
+    },
+    {
+      "path": "game/BeepSaberMainMenu.gd",
+      "before_sha256": "9b9994e1b976f687760eb862da897b7e3b4096ef504bf453938c7bbd25fda647",
+      "after_sha256": "9dc4b43b315c7932cc5886670d6a26771d3da03acd4e670b088b1a1fc435e1cb"
+    },
+    {
+      "path": "game/BeepSaberMainMenu.gd",
+      "before_sha256": "9dc4b43b315c7932cc5886670d6a26771d3da03acd4e670b088b1a1fc435e1cb",
+      "after_sha256": "e219274d46120ce8d10dcfba278155bfe57c5cb78cfa5387eb5e62caa74de566"
+    },
+    {
+      "path": "game/scripts/PlayCountTable.gd",
+      "before_sha256": "2adb0d0ee5db460f9091f5d881f5f692fcd9ae1fd3f84edab027b80173cd8939",
+      "after_sha256": "c6fd97322d4fcae59ed40c55d2cfcbd8ca4ab636797712e01fffd9dc13607cdc"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before_sha256": "18017239dd76874ae72846b31541dc6b55df2837d6c5e8a9401adc97eac828ef",
+      "after_sha256": "f8154492604171b72f1bea8b63ff134cf2898ba793fe2281c44d1bcef6e62c91"
+    },
+    {
+      "path": "game/BeepSaberMainMenu.gd",
+      "before_sha256": "e219274d46120ce8d10dcfba278155bfe57c5cb78cfa5387eb5e62caa74de566",
+      "after_sha256": "9f983d9120c2982559e26751877b8dc7b155a2635ddf1ea8eb9591cdd290c393"
+    },
+    {
+      "path": "game/scripts/GameState/MapSelection.gd",
+      "before_sha256": "e42807f875b8348693e9951334f7614e8fe952dc770805b99d34f313f5dec0df",
+      "after_sha256": "bb2ce08e388b3965614a217ea345ffbb2d8c492cd21c5095b9945901c6a311ad"
+    },
+    {
+      "path": "game/BeepSaberMainMenu.gd",
+      "before_sha256": "9f983d9120c2982559e26751877b8dc7b155a2635ddf1ea8eb9591cdd290c393",
+      "after_sha256": "3ea2093f7c1976673ad7c36dd53cca3b7adf1fc9e3481b6c78b68b30e4b67c66"
+    },
+    {
+      "path": "game/Settings.gd",
+      "before_sha256": "2113165c06ac3be3b220804a77b98c02828e8eb54905a6eb38b81e3e03265c3a",
+      "after_sha256": "5c25d1fdd164b387b8dcd5d8741861909621d9ba6e300d72d1962b8ca6f13c6b"
+    },
+    {
+      "path": "game/Settings.gd",
+      "before_sha256": "5c25d1fdd164b387b8dcd5d8741861909621d9ba6e300d72d1962b8ca6f13c6b",
+      "after_sha256": "f7e5f96e8aade45c97525d5500449faa5daa06dff84bbba6bcc8927ad07afe00"
+    },
+    {
+      "path": "game/settings_Panel.gd",
+      "before_sha256": "a8d6d6c37f36f6e2cca5e261b1ffea4c0454625d169313bd851a84cb4486764e",
+      "after_sha256": "b08582a71454c4dab824842fbc7ad355b5dcfdc826ff94ba9f14fb24f9384fe8"
+    },
+    {
+      "path": "game/settings_Panel.tscn",
+      "before_sha256": "a90f6aa4cf4fd3e5ecdb1bfb79961121b710bb0de60d0ed79a9cf3743d43ea21",
+      "after_sha256": "c43c7c4da7721c88100c39e4c29ffec6c242d40ccfc7b74303ba320545a43958"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/controls/VirtualKeyboard.gd",
+      "before_sha256": "ef88bb77a4ca8f8affc0e45c2657b0659813a0c974c730c88ba6bd317b9b6d3b",
+      "after_sha256": "9832a8c6dc8153cd316e789bcf34d1d1a938b706ecb7269643a4081415e88def"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/scripts/OQ_UI2DKeyboard.gd",
+      "before_sha256": "00d13c6c562e4e9176f6a0c10baa2f9c729b5523aea63abe559cec3cf15f15e0",
+      "after_sha256": "916904a79e9e352f2be98e0889262458a51f8c6e61bf0a34e57486d156b67bcb"
+    },
+    {
+      "path": "game/scripts/BeepSaberController.gd",
+      "before_sha256": "a642dcff1c3be9084f548cf58a84e59b43327f327f5273800acda17399dc5bfa",
+      "after_sha256": "ab00324a19c42c4e2a44a8a4bb8c14a4714cc842eb644ab6d4cd6e38d648df73"
+    },
+    {
+      "path": "game/SpectatorWindow.gd",
+      "before_sha256": "33cea81ad2e09be88eb3205d09b63f31b61c1cf43d48f4046d109b3b414542d4",
+      "after_sha256": "d7585b50d78039c97a2afa5a0e78222b820ba06f2773ed7178f4c16f471c6e01"
+    },
+    {
+      "path": "game/LightSaber.gd",
+      "before_sha256": "99bce64946967d8715ee409f88c0c4f3757f2b83fcae519481aeff6dc024549f",
+      "after_sha256": "f0085c6205d83c14c9759d43a78f897e6e8d2367c5b0e74b99b4ebff87bc974d"
+    },
+    {
+      "path": "game/LightSaber.gd",
+      "before_sha256": "f0085c6205d83c14c9759d43a78f897e6e8d2367c5b0e74b99b4ebff87bc974d",
+      "after_sha256": "f2c2a5fa29dc669d7b99d429b7efe2801e57d1e91e6e57bba0c7ae35f8606294"
+    },
+    {
+      "path": "game/LightSaber.gd",
+      "before_sha256": "f2c2a5fa29dc669d7b99d429b7efe2801e57d1e91e6e57bba0c7ae35f8606294",
+      "after_sha256": "3e09a75816a41051ca197e16bccef95fc9d47301970a9f51d165fa75b0960fa9"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before_sha256": "f8154492604171b72f1bea8b63ff134cf2898ba793fe2281c44d1bcef6e62c91",
+      "after_sha256": "19f32534158ec497505e786843d03aa86e2f080c1057c72c3380060326cd03e7"
+    },
+    {
+      "path": "game/Cuttable.gd",
+      "before_sha256": "1f224485cd161fc4bba6d96a2fc7854a6a6e9ea27620a7e0b6ce7bb05faf7288",
+      "after_sha256": "88000cc96056b5152c6422b4063cfd92d862f55b80e10dd78560b7d6b9d08bd0"
+    },
+    {
+      "path": "game/BeepCube/BeepCube.gd",
+      "before_sha256": "5663869d25c4846e00e9674bf449a8dbee3762ae384f2707cc1672e779bed0c9",
+      "after_sha256": "941d3ee5a54fabaf92933f162d5c66913bc0bf160c33619b18edd556fc1418d8"
+    },
+    {
+      "path": "game/BeepCube/BeepCube.gd",
+      "before_sha256": "941d3ee5a54fabaf92933f162d5c66913bc0bf160c33619b18edd556fc1418d8",
+      "after_sha256": "14d0746d12ffc315e0f1c518d710b20274521f149e4bda26d70348705e0c05ce"
+    },
+    {
+      "path": "game/Map.gd",
+      "before_sha256": "4aa1b262088db91d4f99d45349778a0f1c35ef1926bc0ec69e46e1e8242749b7",
+      "after_sha256": "e6ea9a946de650df552b311e4bcc623189174bfe350df168f5b78527deb7d1f1"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before_sha256": "19f32534158ec497505e786843d03aa86e2f080c1057c72c3380060326cd03e7",
+      "after_sha256": "bc0b9f73ae26faf9a4540024a546cbcd480e818b1a541bc79f6a566dfcfc92c8"
+    },
+    {
+      "path": "game/scripts/GameState/Playing.gd",
+      "before_sha256": "b218a4c7695c2c8fb94027d123646c40d012561d667ef7fd5d94bfcf245aa638",
+      "after_sha256": "c4834107f89f1e20b97e8509391cbe334abffb728c35df588bf298e6d9807f53"
+    },
+    {
+      "path": "game/Cuttable.gd",
+      "before_sha256": "88000cc96056b5152c6422b4063cfd92d862f55b80e10dd78560b7d6b9d08bd0",
+      "after_sha256": "71f3d7c775fd18e7abef2061dff4f78ab8acbef9bf3884dc7c0ba8cca279351d"
+    },
+    {
+      "path": "game/BeepCube/BeepCube.gd",
+      "before_sha256": "14d0746d12ffc315e0f1c518d710b20274521f149e4bda26d70348705e0c05ce",
+      "after_sha256": "5b95d50cbf44fa19c86ebd7fa8e28a91dcf880e831c67a20545b0669479d4160"
+    },
+    {
+      "path": "game/Chain/ChainLink.gd",
+      "before_sha256": "0e4acca00757656205707b8cf533036865d3dfd29ad1b64b96a668d6be9814cd",
+      "after_sha256": "0a544b5998d10c90b272a20da6f0dd9ca35a5d2b841ae18dab09122ca9bccf03"
+    },
+    {
+      "path": "game/Bomb/Bomb.gd",
+      "before_sha256": "49b9d4184d3e2ee5f5358da6fd64b6e4a8a83c90cc97e6541c17a95531d5f014",
+      "after_sha256": "7968c5a939442ec19fbe9bfc7e04290711c30d151d0da67c902dc2691c63b496"
+    },
+    {
+      "path": "game/BeepCube/BeepCube.gd",
+      "before_sha256": "5b95d50cbf44fa19c86ebd7fa8e28a91dcf880e831c67a20545b0669479d4160",
+      "after_sha256": "0293502571671c475244403a3af785c8fea831980ac30138942bdc2db0057351"
+    },
+    {
+      "path": "game/Wall/Wall.gd",
+      "before_sha256": "84275b830a210a67250d7f44993d21c791a9ae048aa5d8339983578a0c981572",
+      "after_sha256": "5f914b67a32445342e24f024589b1ac38cd45c7332ae9891b4207620a13ef33f"
+    },
+    {
+      "path": "game/Arc/Arc.gd",
+      "before_sha256": "fc03ab509fb55bb143c867ddaef3f21b9f876c543a27cecbf2ce75ff8ca09d61",
+      "after_sha256": "97b1e8a41fd24856c1340f43b0ef7f6ee61b8a1f15471252cfca60bdce0d2891"
+    },
+    {
+      "path": "game/points_label.tscn",
+      "before_sha256": "14af6c73e8c6bb0a8fbf13388e217435dac7a3be048b8b636160536899cb2817",
+      "after_sha256": "eacc71dd78da0b1a08610104e9c549c820d8b511c83ab987318fce724d051dc2"
+    },
+    {
+      "path": "game/BeepCube/BeepCube_SliceParticles.gd",
+      "before_sha256": "7ae280a5048f080a607ad31bde4814da3d8e1304aefc75514626beea467b0c88",
+      "after_sha256": "80ac605d0bf2d54557bace1e96e4d808e9abfa4b336bf34df42db5604516f756"
+    },
+    {
+      "path": "game/BeepCube/BeepCube.gd",
+      "before_sha256": "0293502571671c475244403a3af785c8fea831980ac30138942bdc2db0057351",
+      "after_sha256": "76f48448f2a2304a48d8e6018b54501d43bb70c5e825e67bb04ec017494fa6dd"
+    },
+    {
+      "path": "game/BeepCube/BeepCube.gd",
+      "before_sha256": "76f48448f2a2304a48d8e6018b54501d43bb70c5e825e67bb04ec017494fa6dd",
+      "after_sha256": "77c4940704666ad2f473111b9261570f080cf3916cc5d896d1ef3f466d871076"
+    },
+    {
+      "path": "game/Bomb/Bomb.gd",
+      "before_sha256": "7968c5a939442ec19fbe9bfc7e04290711c30d151d0da67c902dc2691c63b496",
+      "after_sha256": "a9fcc1b6ecf426b0edc4239cf37b59124d0f5207ac47b5dbe7ffb1e878d2ecd9"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before_sha256": "bc0b9f73ae26faf9a4540024a546cbcd480e818b1a541bc79f6a566dfcfc92c8",
+      "after_sha256": "64958a282aac116dd2d274fc1682cbc94d38c8bce9157f087cdf3089d9080298"
+    },
+    {
+      "path": "game/sabers/default/tail.gd",
+      "before_sha256": "0ae68dd841167c15b86741fdb52e190549a121f299084d92979700e149632560",
+      "after_sha256": "90b0603d1335a1b3dafaef82ebdfbb9060cbed6fbb8ff85793fa23fa8cd5e93f"
+    },
+    {
+      "path": "game/ui/NameSelector/NameSelector.gd",
+      "before_sha256": "7bd53021ae358ed914fca95b34252a9da9657802cae352bd2fabb1798d2560fc",
+      "after_sha256": "b9dfd79a26bc5185dd634afbb8085a456b91e98299cdfeb69990ca6016546369"
+    },
+    {
+      "path": "game/HighscorePanel.gd",
+      "before_sha256": "64890c63ac27bf7e87d1792e9d22569c0ac7b55da2376ce2693bfb2d99c92684",
+      "after_sha256": "01dee02d8add4d2c44520ff0e11723644368b6f4b550772f45122ac51405aa70"
+    },
+    {
+      "path": "game/scripts/Utils.gd",
+      "before_sha256": "b1ae110a265f14d7b3be24433b16574989b3b446b13262c14a5015c1e14b0e59",
+      "after_sha256": "a3f055497136a67dea889072f5df993371c6447a4d86b7adf70d2dfbfcef196d"
+    },
+    {
+      "path": "game/scripts/SwingableRayCast/SwingableRayCast.gd",
+      "before_sha256": "3f77901cac016f9cffa5ca8a3b33489195b1adf8c8d23252f5c817ae264f67e6",
+      "after_sha256": "4cffd05a9f0d42b4622e01144e81a8882fa34b8436bdc60ac7bb753ba794c444"
+    },
+    {
+      "path": "game/Map.gd",
+      "before_sha256": "e6ea9a946de650df552b311e4bcc623189174bfe350df168f5b78527deb7d1f1",
+      "after_sha256": "8d55db535728d902f6b3af09398a463b93050637049909fb5f83fe8ce7c6120b"
+    },
+    {
+      "path": "game/scripts/Utils.gd",
+      "before_sha256": "a3f055497136a67dea889072f5df993371c6447a4d86b7adf70d2dfbfcef196d",
+      "after_sha256": "bcb5217d656c062b07071cd686882e73b57cb1a600ee82d1bbfbc49398ee223f"
+    },
+    {
+      "path": "game/BeatmapInfo/MapInfo.gd",
+      "before_sha256": "ae8056400f4a604d13d76a47c26158611ebdf8d90e1ed78eb6054d8063347fc9",
+      "after_sha256": "2bae6723288450ea60085e4a43a26fb1c9e98c01d6979573ebc04a9806d3e4f5"
+    },
+    {
+      "path": "game/BeatmapInfo/ChainInfo.gd",
+      "before_sha256": "56f60b0dd217d75038f94e338d8cebbf382dd931294d8ca74f0cb081a1f1f8a2",
+      "after_sha256": "e18a67f7adbd5c804fbdfd133283e63d73ba792f1619c725ca853a1068bfcf33"
+    },
+    {
+      "path": "game/Chain/ChainLink.gd",
+      "before_sha256": "0a544b5998d10c90b272a20da6f0dd9ca35a5d2b841ae18dab09122ca9bccf03",
+      "after_sha256": "e8e5cd8529f0a14df34b947cc31940587c66f997fd3d5cc2f304853d68f14ae1"
+    },
+    {
+      "path": "game/BeatmapInfo/DifficultyInfo.gd",
+      "before_sha256": "f68d30aa0e0e45bdde90ff0c9a1c16a529424f18692cf8d8cf82091ce0b50ee2",
+      "after_sha256": "d6ad0b3dab5d3200912849bfdd9945e627aec32acf52daf34a9d58a24fed99a2"
+    },
+    {
+      "path": "game/BeatmapInfo/DifficultyInfo.gd",
+      "before_sha256": "d6ad0b3dab5d3200912849bfdd9945e627aec32acf52daf34a9d58a24fed99a2",
+      "after_sha256": "fe7fbf50b5d7724d211efb252260d0f7855400aea549e74e0dd81a76a99f8de8"
+    },
+    {
+      "path": "game/BeepSaberMainMenu.gd",
+      "before_sha256": "3ea2093f7c1976673ad7c36dd53cca3b7adf1fc9e3481b6c78b68b30e4b67c66",
+      "after_sha256": "14659a74b67ee0b7fee7ee785db6340d5789e86fd146adcc738eafa5c98468ad"
+    },
+    {
+      "path": "game/Map.gd",
+      "before_sha256": "8d55db535728d902f6b3af09398a463b93050637049909fb5f83fe8ce7c6120b",
+      "after_sha256": "3d1a5190eef61eb7b8874ab6af830478bbe5b6d9b78dcb2b203861d4a1d96e2a"
+    },
+    {
+      "path": "game/Map.gd",
+      "before_sha256": "3d1a5190eef61eb7b8874ab6af830478bbe5b6d9b78dcb2b203861d4a1d96e2a",
+      "after_sha256": "aeaa02aadbb4464ec50780757f2e0357886a7c05fa15b7fe0b8a43c54b16d180"
+    },
+    {
+      "path": "game/event_driver.gd",
+      "before_sha256": "8be6074d5214f9787ccea4f1e1402a87480976750a51e26da6ecd3eb624ee027",
+      "after_sha256": "f959e26f2a5b139ba2e5887ad6d2c921eabac5e1882ca286b33469454d8ba3ed"
+    },
+    {
+      "path": "game/event_driver.gd",
+      "before_sha256": "f959e26f2a5b139ba2e5887ad6d2c921eabac5e1882ca286b33469454d8ba3ed",
+      "after_sha256": "cd2bf3ea9a8760e6977a29c1e48d1a67ae15ca9073e9d73aad67b2f575b5aaa2"
+    },
+    {
+      "path": "game/Map.gd",
+      "before_sha256": "aeaa02aadbb4464ec50780757f2e0357886a7c05fa15b7fe0b8a43c54b16d180",
+      "after_sha256": "1a0a0378920322fc17fb7d17daf3d482506202710270961a5910d4c0b13ceb81"
+    },
+    {
+      "path": "game/scripts/GameState/Playing.gd",
+      "before_sha256": "c4834107f89f1e20b97e8509391cbe334abffb728c35df588bf298e6d9807f53",
+      "after_sha256": "2f29599116349583e8e4999dd875c2754ee0d2204373bfd216de87cb14229502"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before_sha256": "64958a282aac116dd2d274fc1682cbc94d38c8bce9157f087cdf3089d9080298",
+      "after_sha256": "ecd4e26d6a0da49144e33d795fde718e2cab6d6fa24ec8aed05d65b0ee12445d"
+    },
+    {
+      "path": "game/BeepSaber_Game.gd",
+      "before_sha256": "ecd4e26d6a0da49144e33d795fde718e2cab6d6fa24ec8aed05d65b0ee12445d",
+      "after_sha256": "3f623e374b272122cfb822f33bd94f0d24099735ad1b32b22fb8d1b9905edf17"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/scripts/OQ_UI2DCanvas.gd",
+      "before_sha256": "3078d134356e3f5614d20a01d83942e1a58afb62da746eca5827c3eaf4967f28",
+      "after_sha256": "f0812d00d2667260927de1ad271843e9f742cc4c41cb4086e4b2355d08770ea6"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_Helpers/OQ_SplashScreen.tscn",
+      "before_sha256": "0567116e552137ad8e8a0214ac6ca465cebf39595a1e61c2f9377a6fab434bf2",
+      "after_sha256": "0567116e552137ad8e8a0214ac6ca465cebf39595a1e61c2f9377a6fab434bf2"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/OQ_UI2DCanvas.tscn",
+      "before_sha256": "150fe4c2504f0f8331921f06f8bf85cfc76cef14f8177cb54125bdd1ac0db332",
+      "after_sha256": "150fe4c2504f0f8331921f06f8bf85cfc76cef14f8177cb54125bdd1ac0db332"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/OQ_UI2DKeyboard.tscn",
+      "before_sha256": "641484a3c48afd979fa3517979d60d6faed77276f2a611d92c22f289b88e15fa",
+      "after_sha256": "641484a3c48afd979fa3517979d60d6faed77276f2a611d92c22f289b88e15fa"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/OQ_UI2DLabel.tscn",
+      "before_sha256": "1d22b3375de1c7070c6eb87562b28d4528eb3798f9e03b2ed3d8d12d9d7fd24e",
+      "after_sha256": "1d22b3375de1c7070c6eb87562b28d4528eb3798f9e03b2ed3d8d12d9d7fd24e"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/OQ_UI2DLogWindow.tscn",
+      "before_sha256": "f1f1f8d880e4eb7f6536fd3d3b321fa495064ceaf9a39839eaa803c7b84bc075",
+      "after_sha256": "f1f1f8d880e4eb7f6536fd3d3b321fa495064ceaf9a39839eaa803c7b84bc075"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/OQ_UI2DNotificationWindow.tscn",
+      "before_sha256": "d6cd660dbb0b442a6ed88c5d99feaf596651bf1361c2de610f5de4a6a43f8226",
+      "after_sha256": "d6cd660dbb0b442a6ed88c5d99feaf596651bf1361c2de610f5de4a6a43f8226"
+    },
+    {
+      "path": "OQ_Toolkit/OQ_UI2D/controls/VirtualKeyboard.tscn",
+      "before_sha256": "bf0b717e344a088b3f3cbc218a62cde99755f8917db2ff79cfcdef8a6950ff6b",
+      "after_sha256": "bf0b717e344a088b3f3cbc218a62cde99755f8917db2ff79cfcdef8a6950ff6b"
+    },
+    {
+      "path": "game/Arc/Arc.tscn",
+      "before_sha256": "a0340e0c9955ce860a621ddbeab20a5dd0ed3e26b0b49a65aa7ae852662d18f6",
+      "after_sha256": "a0340e0c9955ce860a621ddbeab20a5dd0ed3e26b0b49a65aa7ae852662d18f6"
+    },
+    {
+      "path": "game/BeepCube/BeepCube.tscn",
+      "before_sha256": "f571f9cd7efb40b841666e775647ce6874f8c5c2739500ce4cbc19a6165a7bcc",
+      "after_sha256": "f571f9cd7efb40b841666e775647ce6874f8c5c2739500ce4cbc19a6165a7bcc"
+    },
+    {
+      "path": "game/BeepCube/BeepCubeTest.tscn",
+      "before_sha256": "1d971a4358bbae76a9ecc9854a63fe0fa6a27ab7553b59d1550aaba84c210862",
+      "after_sha256": "1d971a4358bbae76a9ecc9854a63fe0fa6a27ab7553b59d1550aaba84c210862"
+    },
+    {
+      "path": "game/BeepCube/BeepCube_SliceParticles.tscn",
+      "before_sha256": "c0d2874636d2d0a21f1d50f9968fb70b2f0751b099aa88f9ba5954557b893097",
+      "after_sha256": "c0d2874636d2d0a21f1d50f9968fb70b2f0751b099aa88f9ba5954557b893097"
+    },
+    {
+      "path": "game/BeepSaberMainMenu.tscn",
+      "before_sha256": "312c8faa5a1dc01e4976f9d891d7450470651bb6cbc766745a4602913abaa29e",
+      "after_sha256": "312c8faa5a1dc01e4976f9d891d7450470651bb6cbc766745a4602913abaa29e"
+    },
+    {
+      "path": "game/BeepSaber_Game.tscn",
+      "before_sha256": "091f27400ffd434a8fee6de47de55cedbd3330d5ded3189269b662816767abcf",
+      "after_sha256": "091f27400ffd434a8fee6de47de55cedbd3330d5ded3189269b662816767abcf"
+    },
+    {
+      "path": "game/Bomb/Bomb.tscn",
+      "before_sha256": "dfbe7a483441f715e67f789703918164a641a61e7f7a240c42688b6302436578",
+      "after_sha256": "dfbe7a483441f715e67f789703918164a641a61e7f7a240c42688b6302436578"
+    },
+    {
+      "path": "game/Bomb/BombMesh.tscn",
+      "before_sha256": "b20ca776cb1672b0b115dcbe67ed7f9511981a280cf5125405f49a6c777cec5f",
+      "after_sha256": "b20ca776cb1672b0b115dcbe67ed7f9511981a280cf5125405f49a6c777cec5f"
+    },
+    {
+      "path": "game/Chain/ChainLink.tscn",
+      "before_sha256": "830e245df25d877d34dff3a06b836211088bb99d9b941dfbe27d19524d634bfa",
+      "after_sha256": "830e245df25d877d34dff3a06b836211088bb99d9b941dfbe27d19524d634bfa"
+    },
+    {
+      "path": "game/EndScore.tscn",
+      "before_sha256": "7b6e400285a42d7667c4386fbbfd0438df88da290277daeb94501c5bc3bd9813",
+      "after_sha256": "7b6e400285a42d7667c4386fbbfd0438df88da290277daeb94501c5bc3bd9813"
+    },
+    {
+      "path": "game/GodotSplash.tscn",
+      "before_sha256": "3425587c0cbc54fa2cab539842f8fa052efe79dd1e3b1addd681feb50b888672",
+      "after_sha256": "3425587c0cbc54fa2cab539842f8fa052efe79dd1e3b1addd681feb50b888672"
+    },
+    {
+      "path": "game/HighscorePanel.tscn",
+      "before_sha256": "51a10e7ea3c8e70bfee688b4c9c6b4e5ec2ca5ac5e80ada639866adba5029693",
+      "after_sha256": "694c4ec4fd4b820355680b2cb6e239dc453d51936c10a65cf6c1e172103c6f21"
+    },
+    {
+      "path": "game/LightSaber.tscn",
+      "before_sha256": "bfaabed308c4b6c606ed01f336ccc30a01bdaf5fcaa8c0468c20ab5eba2d95e5",
+      "after_sha256": "bfaabed308c4b6c606ed01f336ccc30a01bdaf5fcaa8c0468c20ab5eba2d95e5"
+    },
+    {
+      "path": "game/Pause_Panel.tscn",
+      "before_sha256": "e1656a4a8167aa82f53f608a246cdaf66432a8f963d3903d66a6dee7d24a452c",
+      "after_sha256": "e1656a4a8167aa82f53f608a246cdaf66432a8f963d3903d66a6dee7d24a452c"
+    },
+    {
+      "path": "game/PercentIndicator.tscn",
+      "before_sha256": "c45212f3d76f51bd45caf806758e852ca39ff8fb7512be88233c3bcc7e9952bd",
+      "after_sha256": "c45212f3d76f51bd45caf806758e852ca39ff8fb7512be88233c3bcc7e9952bd"
+    },
+    {
+      "path": "game/Points_label_driver.tscn",
+      "before_sha256": "15ab3b7fbd64f810e3c54b88bf0763e46c6eeda31324b3fd052f559777593aea",
+      "after_sha256": "15ab3b7fbd64f810e3c54b88bf0763e46c6eeda31324b3fd052f559777593aea"
+    },
+    {
+      "path": "game/SpectatorWindow.tscn",
+      "before_sha256": "f2cc5b651cbe23b7381663919c3d3e25881b7fc33b7a2fe8e088d202f6205aa2",
+      "after_sha256": "f2cc5b651cbe23b7381663919c3d3e25881b7fc33b7a2fe8e088d202f6205aa2"
+    },
+    {
+      "path": "game/Wall/Wall.tscn",
+      "before_sha256": "5bac3d5e869a43739be877c534afc6284d5c23321dd552c20a8a4593ec84538f",
+      "after_sha256": "5bac3d5e869a43739be877c534afc6284d5c23321dd552c20a8a4593ec84538f"
+    },
+    {
+      "path": "game/event_driver.tscn",
+      "before_sha256": "4db7d3a77fa09b43543d7a098d8a255f85ebc55905f72eccde972aad89e5d8e4",
+      "after_sha256": "4db7d3a77fa09b43543d7a098d8a255f85ebc55905f72eccde972aad89e5d8e4"
+    },
+    {
+      "path": "game/floor.tscn",
+      "before_sha256": "2c132f391dc5629312d91540a05104c2fa2b1213416e6d7cad3b8738390cab7c",
+      "after_sha256": "2c132f391dc5629312d91540a05104c2fa2b1213416e6d7cad3b8738390cab7c"
+    },
+    {
+      "path": "game/points_label.tscn",
+      "before_sha256": "eacc71dd78da0b1a08610104e9c549c820d8b511c83ab987318fce724d051dc2",
+      "after_sha256": "eacc71dd78da0b1a08610104e9c549c820d8b511c83ab987318fce724d051dc2"
+    },
+    {
+      "path": "game/sabers/default/default_saber.tscn",
+      "before_sha256": "7afc58cdcf30cd21a77d609f67e41adec637484732135647b11078034c77c0b9",
+      "after_sha256": "7afc58cdcf30cd21a77d609f67e41adec637484732135647b11078034c77c0b9"
+    },
+    {
+      "path": "game/sabers/default/tail.tscn",
+      "before_sha256": "2ec5a4e0a851370d885887da4c3594c99e29fc8e88bbebddc19a2eb279cc10b7",
+      "after_sha256": "2ec5a4e0a851370d885887da4c3594c99e29fc8e88bbebddc19a2eb279cc10b7"
+    },
+    {
+      "path": "game/sabers/particles/particles_saber.tscn",
+      "before_sha256": "15f94754be93432452708d12aa901ff66616c6c52617bb78066b3f33502b480f",
+      "after_sha256": "15f94754be93432452708d12aa901ff66616c6c52617bb78066b3f33502b480f"
+    },
+    {
+      "path": "game/scripts/ScenePool/ScenePool.tscn",
+      "before_sha256": "f0568ea41bab18d715794293e61a2504e3663563374e5fb0bdb8d659a0248ee9",
+      "after_sha256": "f0568ea41bab18d715794293e61a2504e3663563374e5fb0bdb8d659a0248ee9"
+    },
+    {
+      "path": "game/scripts/SwingableRayCast/SwingableRayCast.tscn",
+      "before_sha256": "2f6357bd4ff8e9de84e59dad2de565c0cd52b032b1bceaeaa9acf4a0576f36e1",
+      "after_sha256": "2f6357bd4ff8e9de84e59dad2de565c0cd52b032b1bceaeaa9acf4a0576f36e1"
+    },
+    {
+      "path": "game/scripts/UIRaycast/UIRaycast.tscn",
+      "before_sha256": "d5e97bedd1bb5b6dda9c8f1f185c1092f26cc0faad10c7fa3c273a96acc9bbe9",
+      "after_sha256": "d5e97bedd1bb5b6dda9c8f1f185c1092f26cc0faad10c7fa3c273a96acc9bbe9"
+    },
+    {
+      "path": "game/scripts/UIRaycast/UIRaycastButton.tscn",
+      "before_sha256": "df9461a5d7a7dedd773d13c4b2c4e6a87bfc7a705abc2a3647d2eda1ccc5a294",
+      "after_sha256": "df9461a5d7a7dedd773d13c4b2c4e6a87bfc7a705abc2a3647d2eda1ccc5a294"
+    },
+    {
+      "path": "game/settings_Panel.tscn",
+      "before_sha256": "c43c7c4da7721c88100c39e4c29ffec6c242d40ccfc7b74303ba320545a43958",
+      "after_sha256": "c43c7c4da7721c88100c39e4c29ffec6c242d40ccfc7b74303ba320545a43958"
+    },
+    {
+      "path": "game/ui/BeatSaverPanel/BeatSaverPanel.tscn",
+      "before_sha256": "e5a4ad4c06920899ad39fbb5b55ab2bb841fff0601325086bc8817bfd430ab01",
+      "after_sha256": "e5a4ad4c06920899ad39fbb5b55ab2bb841fff0601325086bc8817bfd430ab01"
+    },
+    {
+      "path": "game/ui/MapDownloadPanel/MapDownloadPanel.tscn",
+      "before_sha256": "5a2be631e7cb8fd5d038c64522a2c1ebf925cc044908944208d420d10ecb2a8d",
+      "after_sha256": "5a2be631e7cb8fd5d038c64522a2c1ebf925cc044908944208d420d10ecb2a8d"
+    },
+    {
+      "path": "game/ui/MapDownloadPanel/MapSourceButton.tscn",
+      "before_sha256": "a98b826d39f68395df4f7e0e1bb4d89334b91b2aefcb47450280a554efe8de5b",
+      "after_sha256": "a98b826d39f68395df4f7e0e1bb4d89334b91b2aefcb47450280a554efe8de5b"
+    },
+    {
+      "path": "game/ui/NameSelector/NameSelector.tscn",
+      "before_sha256": "e47d09e364c3a884dab8eba5e55953cfa8017d9951a739f18af60f9df5d4daec",
+      "after_sha256": "e47d09e364c3a884dab8eba5e55953cfa8017d9951a739f18af60f9df5d4daec"
+    },
+    {
+      "path": "game/ui/UI_AudioEngine/UI_AudioEngine.tscn",
+      "before_sha256": "5730320972d52bb3335d85e7e829df8db1de18676798d132d8200c080a47d779",
+      "after_sha256": "5730320972d52bb3335d85e7e829df8db1de18676798d132d8200c080a47d779"
+    },
+    {
+      "path": "game/vr_slider.tscn",
+      "before_sha256": "8f80fe635bb644ee33f77299bba8cdc301df04eb5f66e2493d224ba214ea813d",
+      "after_sha256": "8f80fe635bb644ee33f77299bba8cdc301df04eb5f66e2493d224ba214ea813d"
+    },
+    {
+      "path": "game/ui/BeatSaverPanel/BeatSaverPanel.gd",
+      "before_sha256": "fcbd829a5acf734a2a74b245920499b039415d9b82076bf3a8d5704e4451715b",
+      "after_sha256": "65db83fed22270514d1cda622490d616dd3dc06f4b03ddfc4f730854ff683552"
+    },
+    {
+      "path": "game/ui/BeatSaverPanel/BeatSaverPanel.tscn",
+      "before_sha256": "e5a4ad4c06920899ad39fbb5b55ab2bb841fff0601325086bc8817bfd430ab01",
+      "after_sha256": "5c1aa9108e9c4df39b64eecc89d3f319e455755251f64476fdee02337b991c86"
+    },
+    {
+      "path": "game/ui/MapDownloadPanel/MapDownloadPanel.gd",
+      "before_sha256": "02cb28b01655dd03a59cd696af91cffed4856793522c3978bb8c755a3cb152eb",
+      "after_sha256": "e1d8154e8234e5e2075d0b3811884bfc796e1a7964772eb1a94c3bd702dd25c0"
+    },
+    {
+      "path": "game/ui/MapDownloadPanel/MapDownloadPanel.tscn",
+      "before_sha256": "5a2be631e7cb8fd5d038c64522a2c1ebf925cc044908944208d420d10ecb2a8d",
+      "after_sha256": "9ab0449298b0244c5be8e76bd028a88879559e04407be422083025171e5d9d9e"
+    },
+    {
+      "path": "game/scripts/BeepSaberController.gd",
+      "before_sha256": "ab00324a19c42c4e2a44a8a4bb8c14a4714cc842eb644ab6d4cd6e38d648df73",
+      "after_sha256": "9bbbf96c9ad06a1a5fe7d20c71425b21593b08f71179d0cfb90cc61ad17e632b"
+    }
+  ],
+  "implementation": "extensions/integrations/opensaber/profiles/switch/patches/switch.py",
+  "implementation_sha256": "8c1d84915fc91b9e9c97ac3bbb811ed60f8f6ab4145daf41c40609fa089a8784",
+  "validation": [
+    "tests/compose/test_upstream_source.py",
+    "tools/build.py test"
+  ],
+  "dependencies": {
+    "restore_catalog.py": "90efa592011ee45c22a5bc22f3144631b8220a4b7e5be2d33b75b4f7c95a12a0",
+    "restore_haptics.py": "8285dea72f0bf55245c2f22d084daf21d77459fd1383387394e80f77d352e54e"
+  }
+}

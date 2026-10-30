@@ -1,0 +1,64 @@
+{
+  "format_version": 1,
+  "repository": "https://github.com/Decryptu/godot.git",
+  "commit": "1467fbb330a5085e09f7abdbe308d6dd0e117957",
+  "upstream_godot_commit": "c971f93e7e76b0ef919bf6009e7b868bea04db7f",
+  "tree": "91a1a27a1d549f1da201acb32ef8a2a3428e69b9",
+  "overlay_upstream": {
+    "drivers/gles3/rasterizer_gles3.cpp": {
+      "mode": "100644",
+      "oid": "6d830e09d3224cc983ef73493571f6f1b9c0913d"
+    },
+    "drivers/gles3/rasterizer_scene_gles3.cpp": {
+      "mode": "100644",
+      "oid": "8578188809b64c9974566bc6a559920c0b924dd3"
+    },
+    "drivers/gles3/shader_gles3.cpp": {
+      "mode": "100644",
+      "oid": "0325a37d345a5deadb0d0f9dc5d4cff0975e7af9"
+    },
+    "drivers/gles3/shader_gles3.h": {
+      "mode": "100644",
+      "oid": "4ff35c1b08ea56cc2a2c52f97dcb426782910609"
+    },
+    "main/main.cpp": {
+      "mode": "100644",
+      "oid": "53b0123f03a9b3c78e0821efc25b28ec7cf73e8e"
+    },
+    "platform/nx/SCsub": {
+      "mode": "100644",
+      "oid": "e18b33978255885df8614ae5be8243be0f75d1a4"
+    },
+    "platform/nx/audio_driver_nx.cpp": {
+      "mode": "100644",
+      "oid": "22bb36bb364b1b5e58d644d18f1a1c834c70fb0a"
+    },
+    "platform/nx/detect.py": {
+      "mode": "100644",
+      "oid": "a3e567e988b7d7f78dfdfd42a528bb0342c44fe2"
+    },
+    "platform/nx/godot_nx.cpp": {
+      "mode": "100644",
+      "oid": "c80fd80a5e954075ddd94e3f257672bdeda9fb23"
+    },
+    "platform/nx/nx_boot_log.cpp": null,
+    "platform/nx/nx_boot_log.h": null,
+    "platform/nx/nx_haptics.h": null,
+    "platform/nx/nx_haptics_core.h": null,
+    "platform/nx/nx_launch_guard.cpp": null,
+    "platform/nx/nx_launch_guard.h": null,
+    "platform/nx/nx_motion.cpp": null,
+    "platform/nx/nx_motion.h": null,
+    "platform/nx/nx_motion_core.h": null,
+    "platform/nx/nx_program_cache_bounds.h": null,
+    "platform/nx/nx_runtime_diagnostics.h": null,
+    "platform/nx/os_nx.cpp": {
+      "mode": "100644",
+      "oid": "eabd1a7cad0ec9a083fd649a168d9f6f02bcb471"
+    },
+    "platform/nx/os_nx.h": {
+      "mode": "100644",
+      "oid": "cce814bf41ac22780654257311d978d6ede4a9f6"
+    }
+  }
+}

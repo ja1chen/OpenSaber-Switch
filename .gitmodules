@@ -1,0 +1,12 @@
+[submodule "opensaber"]
+	path = third_party/opensaber
+	url = https://github.com/leandrodreamer/BeepSaber.git
+	shallow = true
+[submodule "godot-nx"]
+	path = third_party/godot-nx
+	url = https://github.com/Decryptu/godot.git
+	shallow = true
+[submodule "mesa-switch"]
+	path = third_party/mesa-switch
+	url = https://github.com/danfromtico/mesa-switch.git
+	shallow = true

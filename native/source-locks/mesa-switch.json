@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/danfromtico/mesa-switch",
+  "commit": "0ff52079ca9e9e837ed27eb95a8d239f439a1864",
+  "mesa_version": "26.2.4",
+  "patches": {
+    "0001-opensaber-cache-counters.patch": "39d1c144dff66316d3889c163cf78cb2c781a2278f702913e0305e50aec86c26"
+  },
+  "backend": "nvc0",
+  "vulkan": false,
+  "shader_cache": true
+}

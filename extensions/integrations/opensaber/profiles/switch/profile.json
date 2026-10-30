@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "id": "switch",
+  "upstream_path": "third_party/opensaber",
+  "source_selection": "source-selection.json",
+  "compatibility": "compatibility.json",
+  "patch_series": "patch-series.json",
+  "application": "apps/switch/app.toml"
+}
