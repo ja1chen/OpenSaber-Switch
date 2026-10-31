@@ -200,6 +200,14 @@
     {
       "source": "extensions/inputs/camera/camera_input.gd",
       "target": "switch_adapter/camera_input.gd"
+    },
+    {
+      "source": "extensions/inputs/camera/saber_cam_discovery.gd",
+      "target": "switch_adapter/saber_cam_discovery.gd"
+    },
+    {
+      "source": "extensions/inputs/camera/saber_cam_receiver.gd",
+      "target": "switch_adapter/saber_cam_receiver.gd"
     }
   ]
 }

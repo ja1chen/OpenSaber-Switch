@@ -77,15 +77,15 @@ for p in OUT.rglob('*'):
 # Fail closed on retained external network entry points.
 for p in OUT.rglob('*.gd'):
  code='\n'.join(l for l in p.read_text().splitlines() if not l.lstrip().startswith('#'))
- # The only inbound path is our default-off, explicitly enabled bounded local
- # upload adapter. The old uploader and loopback test wrapper are not shipped.
+ # Local network adapters are default-off and explicitly enabled. The original
+ # uploader and loopback test wrapper are excluded.
  rel=p.relative_to(OUT).as_posix()
- allowed_transport = rel in ('switch_adapter/lan_import_transport.gd','switch_adapter/bounded_import_transport.gd')
+ allowed_transport = rel in ('switch_adapter/lan_import_transport.gd','switch_adapter/bounded_import_transport.gd','switch_adapter/saber_cam_receiver.gd')
  assert not re.search(r'\b(UDPServer|WebSocketPeer)\b',code),p
  if not allowed_transport: assert not re.search(r'\b(TCPServer|StreamPeerTCP)\b',code),p
  if p.relative_to(OUT).as_posix() != 'switch_adapter/catalog_http.gd':
   assert not re.search(r'\bHTTPRequest\b',code),p
-(OUT/'COMPOSITION.json').write_text(json.dumps({'upstream_commit':UP.name.split('-')[-1],'patched_files':changes,'network_policy':'explicit BeatSaver HTTPS allowlist; default-off opt-in bounded RFC1918 local upload, no wildcard bind, original unsafe downloader/uploader excluded', 'version':'0.3.5-dev','song_source':'rev3 original authored fixtures','hardware_verified':False},indent=2))
+(OUT/'COMPOSITION.json').write_text(json.dumps({'upstream_commit':UP.name.split('-')[-1],'patched_files':changes,'network_policy':'explicit BeatSaver HTTPS allowlist; default-off bounded RFC1918 local upload and opt-in Saber Cam DNS-SD discovery, no wildcard listener, original unsafe downloader/uploader excluded', 'version':'0.3.5-dev','song_source':'rev3 original authored fixtures','hardware_verified':False},indent=2))
 assert not FINAL.exists() and not FINAL.is_symlink(), 'Output appeared during composition.'
 OUT.rename(FINAL)
 print('COMPOSED',FINAL,'patched',len(changes))

@@ -65,7 +65,7 @@ func run() -> void:
 	check(menu.get_node("LoadPlaylists_Button").text.contains("X") and menu.delete_button.text.contains("Y") and browser.cancel_hint.text == "Cancel", "refresh delete and confirm hints visible")
 	check(browser.tab_key_left.text == "L" and browser.tab_key_right.text == "R", "shoulder keys flank tabs")
 	check(browser.footer.is_visible_in_tree() and browser.stick_icon.is_visible_in_tree() and browser.stick_hint.is_visible_in_tree() and browser.vertical_icon.is_visible_in_tree() and browser.horizontal_icon.is_visible_in_tree() and browser.accept_icon.is_visible_in_tree() and browser.cancel_icon.is_visible_in_tree(), "shared footer displays stick, arrow and A/B icons")
-	check(browser.version_label.get_global_rect().position.x < 40 and browser.version_label.text == menu.get_node("version").text, "version is at bottom left")
+	check(browser.version_label.get_global_rect().position.x < 40 and browser.version_label.text == "OpenSaber Motion", "project name is at bottom left")
 	check(browser.stick_icon.get_global_rect().position.x >= 900 and browser.cancel_hint.get_global_rect().end.x <= 1240, "controller hints stay outside the central stage")
 	var has_footer_panel := false
 	for child in browser.footer.get_children():

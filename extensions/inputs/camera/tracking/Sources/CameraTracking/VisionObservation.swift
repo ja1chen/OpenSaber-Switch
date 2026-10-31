@@ -6,7 +6,7 @@ import ImageIO
 import SaberCore
 
 /// Reusable on macOS/iOS. Call from one serial inference queue. Never imports SwiftUI/AppKit.
-final class VisionObservation {
+public final class VisionObservation {
     public private(set) var lastObservation: HandObservationFrame?
     private let bodyRequest = VNDetectHumanBodyPoseRequest()
     private let handRequest = VNDetectHumanHandPoseRequest()

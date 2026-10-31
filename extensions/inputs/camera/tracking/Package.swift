@@ -1,6 +1,6 @@
 // swift-tools-version: 5.9
 import PackageDescription
-let package = Package(name: "CameraTracking", platforms: [.macOS(.v13)], products: [
+let package = Package(name: "CameraTracking", platforms: [.macOS(.v13), .iOS(.v17)], products: [
     .library(name: "TrackingStability", targets: ["TrackingStability"]),
     .library(name: "CameraTracking", targets: ["CameraTracking"]),
     .library(name: "SaberCore", targets: ["SaberCore"]),

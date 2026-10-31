@@ -2,13 +2,13 @@
 
 [English](README.md) | [第三方声明 / Third-party notices](THIRD_PARTY_NOTICES.md)
 
-OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) 适配到 Nintendo Switch，提供电视界面和 Joy-Con 体感输入。游戏场景、谱面读取和基础评分来自固定上游。当前产品是 Switch NRO，独立 macOS 和 iOS 应用尚未实现。
+OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) 适配到 Nintendo Switch，提供电视界面和 Joy-Con 体感输入。游戏场景、谱面读取和基础评分来自固定上游。当前包含 Switch NRO、Mac 摄像头辅助入口和开发中的 iPhone 辅助应用 Saber Cam。
 
 ## 与原版的主要差异
 
 - 使用 Godot NX、OpenGL Compatibility 和 1280 × 720 电视布局，替代原版 OpenXR 交互路径。菜单支持手柄导航、曲库管理、最近游玩、在线搜索下载和设置。
-- 通过 `NXMotion` 读取 Joy-Con 六轴样本。L/R 分别立即归位；X 切换参考方向，Y 切换 Dynamic、Accel、Original 三种手臂模式。A 确认、B 取消；游戏暂停时独占底部操作说明。
-- 增加有界的实验性加速度短窗高度辅助和虚拟手臂位置。六轴数据不能证明真实三维手柄位置或挥臂距离，虚拟位移不作为真实挥臂距离计分。Auto 倾角使用当前有效加速度，允许运动中重复归位；运动加速度可能影响估计，重力不能确定水平航向。
+- 通过 `NXMotion` 读取 Joy-Con 六轴样本。L/R 分别立即归位手柄角度；游戏中 X 回中位置。歌曲页右上角通过 + 开关 Saber Cam；连接后位置由摄像头控制，未连接时自动使用 Dynamic 虚拟手臂。A 确认、B 取消；暂停说明仅显示位置和左右手回中。
+- 六轴数据不能证明真实三维手柄位置或挥臂距离，虚拟位移不作为真实挥臂距离计分。Auto 倾角使用当前有效加速度，允许运动中重复归位；运动加速度可能影响估计，重力不能确定水平航向。
 - 支持完整 Noto Sans CJK SC 歌名、V4 元数据和索引谱面转换、部分 V3 灯光和舞台旋转、歌曲时序同步、中央墙隐藏及有边界的歌曲下载导入。具体格式与限制见 [V4 支持](docs/V4-SUPPORT.md)及其他[技术文档](docs/)。
 - 启动片头由音频时钟驱动，播放期间推迟封面加载；外部歌曲预览使用有界后台解码。内置三首原创歌曲，不随包分发第三方歌曲。
 
@@ -19,6 +19,7 @@ OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) �
 | 路径 | 用途 |
 | --- | --- |
 | `apps/switch/` | Switch 产品选择、源码映射、资源和 NRO/PCK 打包。 |
+| `apps/ios/SaberCam/` | iPhone 三点预览与 Switch 连接。 |
 | `extensions/` | 共享逻辑、Joy-Con 输入、Switch 服务、游戏模式和 Open Saber 集成。 |
 | `content/` | 原创歌曲、保留资源及适用声明。 |
 | `third_party/` | 固定提交的只读 Open Saber、Godot NX 和 Mesa Switch 子模块。 |
@@ -39,6 +40,8 @@ OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) �
 - **仅原生重建需要：**固定的 `Decryptu/godot` 源码提交 `1467fbb330a5085e09f7abdbe308d6dd0e117957`、经过校验的 `native/overlay/` 和 devkitPro 工具链。子模块 gitlink 和 `native/source-locks/godot-nx.json` 共同锁定源码及 overlay 身份。`native/Dockerfile` 通过 digest 固定 `devkitpro/devkita64` 镜像；`native/restore_engine.py` 需要 Python 3.12 或更高版本。Noise、CSG、FreeType、TextServerAdvanced 等所需模块见 `native/module-baseline.txt`。
 
 ## 构建与测试
+
+iPhone 辅助应用 Saber Cam 的连接、编译和范围见[摄像头输入](docs/CAMERA-TRACKING.md)。
 
 Mac 可通过 `bash tools/run_camera_macos.sh --refresh` 启动桌面游戏和纯点位窗口。默认 640 × 480 摄像头腕点提供手部位置，已连接 Joy-Con 的六轴独立提供剑姿态，不运行视觉剑向检测或显示缓冲。SDL 仅构建到当前中间目录并随程序打包，不安装到系统，也不需要 `pkg-config`。识别与输入处理在后台执行；摄像头丢失时保留最后剑柄位置，不停用手柄控制。原视觉方向模式保留为显式选项。依赖、操作、测试与限制见[摄像头输入](docs/CAMERA-TRACKING.md)。
 

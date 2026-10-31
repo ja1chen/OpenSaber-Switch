@@ -112,9 +112,11 @@ func run() -> void:
  check(not InputMap.has_action("switch_pose_source") and not InputMap.has_action("switch_left_sheath"),"obsolete X comparison and sheath actions removed")
  var score=root.get_node("Scoreboard");var points: float=score.points
  check(bridge.recenter_direction=="auto","startup defaults to Auto tilt")
+ bridge.position_origin=Vector2(0.5,0.3);spy.requests.clear()
+ await tap(JOY_BUTTON_Y)
+ check(bridge.position_origin==Vector2.ZERO and bridge.recenter_direction=="auto" and spy.requests.is_empty(),"X centers position without changing controller neutral")
  for mode in ["diagonal","up","forward","down","auto"]:
-  await tap(JOY_BUTTON_Y)
-  check(bridge.recenter_direction==mode and spy.gyro_pose_enabled,"X cycles center direction and keeps Gyro: "+mode)
+  bridge.recenter_direction=mode
   for saber in [game.left_saber,game.right_saber]:
    var original_basis: Basis=saber.basis
    for trim in [Vector3.ZERO,Vector3(8,-12,17)]:
@@ -128,7 +130,7 @@ func run() -> void:
     var moved: Basis=bridge._recentered_orientation(frame.transposed()*measured*frame,saber)
     check((moved*saber.basis.y).distance_to(measured*target)<0.00001,"grip-local movement maps to screen axes: "+mode)
    saber.basis=original_basis
- check(score.points==points,"center direction changes do not award points")
+ check(score.points==points,"position centering and orientation transforms do not award points")
  game._transition_game_state(game.gamestate_paused);await frames()
  var continue_button: Button=game.pause_menu.ui_control.get_node("continue")
  check(continue_button.get_theme_stylebox("normal").bg_color==style.ACCENT,"pause uses same focused button style")

@@ -8,6 +8,7 @@ __pycache__/
 *.pyc
 .DS_Store
 *.keystore
+xcuserdata/
 
 # Locally generated verification materials are never tracked.
 **/[Ee][Vv][Ii][Dd][Ee][Nn][Cc][Ee]*/

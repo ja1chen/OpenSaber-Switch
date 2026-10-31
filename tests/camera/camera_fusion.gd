@@ -1,6 +1,7 @@
 extends SceneTree
 const CameraInput=preload("res://switch_adapter/camera_input.gd")
 const CameraMotion=preload("res://switch_adapter/camera_motion_input.gd")
+const ScoreGuard=preload("res://switch_adapter/virtual_arm_score_guard.gd")
 var checks:=0
 var failures:Array[String]=[]
 func check(ok:bool,name:String)->void:
@@ -24,6 +25,7 @@ func exercise()->void:
 	check(bridge.camera_motion.ingest(JSON.parse_string(JSON.stringify(sensor(1,Quaternion.IDENTITY))),now),"accept six-axis orientation")
 	bridge._camera_physics(1.0/60);bridge._camera_physics(1.0/60)
 	check(game.left_controller.get_meta("switch_pose_valid",false),"fresh position plus fresh IMU enables cuts")
+	check(ScoreGuard.travel_distance_factor(game.left_controller) == 0.0,"monocular positions are not scored as measured 3D arm travel")
 	var original:Vector3=game.left_controller.position
 	check(bridge.camera_motion.ingest(sensor(2,Quaternion(Vector3.FORWARD,PI/2)),now),"new IMU without new camera frame")
 	bridge._camera_physics(1.0/60)
@@ -64,8 +66,8 @@ func exercise()->void:
 	game.song_player.stream=AudioStreamWAV.new()
 	game.gamestate=game.gamestate_playing
 	bridge.camera_valid={"left":true,"right":true}
-	bridge._select_control_mode("shoulder")
-	check(not bridge.camera_valid.left and not bridge.camera_valid.right,"mode switch clears camera sweep history")
+	bridge.control_mode="dynamic";bridge._update_automatic_control_mode(true)
+	check(bridge.control_mode == "camera" and not bridge.camera_valid.left and not bridge.camera_valid.right,"camera activation clears sweep history")
 	# Camera positions are optional updates. Exercise a completely empty camera stream.
 	bridge.camera_input=CameraInput.new();bridge.camera_motion=CameraMotion.new()
 	bridge.camera_valid={"left":false,"right":false};bridge.camera_position_live={"left":false,"right":false}

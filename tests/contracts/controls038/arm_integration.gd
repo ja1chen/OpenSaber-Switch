@@ -18,6 +18,20 @@ class FixtureMotion:
 	func request_rumble(_side: String,_intensity: float,_duration: float) -> bool: return false
 	func is_rumbling(_side: String) -> bool: return false
 	func take_performance_status() -> Dictionary: return {}
+class FixtureReceiver:
+	extends RefCounted
+	var phase := "waiting"
+	var frames: Array[Dictionary] = []
+	var sequence := 0
+	func status() -> Dictionary: return {"state":phase,"error":""}
+	func take_latest() -> Dictionary:
+		return {} if frames.is_empty() else {"frame":frames.pop_front(),"received":Time.get_ticks_msec(),"transit_ms":0}
+	func offer_left(x: float) -> void:
+		sequence += 1
+		frames.append({"version":3,"mode":"position","session":"camera-fixture","sequence":sequence,
+			"state_time":sequence,"sent_at":Time.get_ticks_usec()/1000000.0,
+			"left":{"position":[x,0.55],"age_ms":0,"eligible":true,"continuity":"left"}})
+	func stop() -> void: phase = "stopped"
 class OrderProbe:
 	extends Node
 	var bridge: Node
@@ -167,7 +181,13 @@ func run() -> void:
 			"control_mode_change":
 				game.gamestate=game.gamestate_paused;score.paused=true
 				await frames(2)
-				bridge._select_control_mode("dynamic" if bridge.control_mode=="shoulder" else "shoulder")
+				var old_receiver=bridge.saber_cam_receiver
+				var source:=FixtureReceiver.new();bridge.saber_cam_receiver=source
+				source.phase="connected";bridge._physics_process(1.0/60.0)
+				check(bridge.control_mode=="camera" and not game.left_controller.get_meta("switch_pose_valid"),"camera connection changes positioning and clears the old sweep")
+				source.phase="waiting";bridge._physics_process(1.0/60.0)
+				check(bridge.control_mode=="dynamic" and not game.left_controller.get_meta("switch_pose_valid"),"camera disconnect restores Dynamic and clears the old sweep")
+				bridge.saber_cam_receiver=old_receiver
 				game.gamestate=game.gamestate_playing;score.paused=false
 			"playing_y_change":
 				game.gamestate=game.gamestate_playing;score.paused=false
@@ -175,9 +195,9 @@ func run() -> void:
 				var old_pose: Basis=motion.poses.left
 				var button:=InputEventJoypadButton.new();button.button_index=JOY_BUTTON_X;button.pressed=true
 				Input.parse_input_event(button);Input.flush_buffered_events()
-				check(bridge.control_mode!=old_mode,"real Y switches while song is active")
-				check(motion.poses.left==old_pose,"mode switch preserves user's neutral orientation")
-				check(not game.left_controller.get_meta("switch_pose_valid"),"real Y immediately closes cut eligibility")
+				check(bridge.control_mode==old_mode,"Y does not change automatic mode while song is active")
+				check(motion.poses.left==old_pose,"Y preserves the user's neutral orientation")
+				check(game.left_controller.get_meta("switch_pose_valid"),"Y does not interrupt a valid controller")
 				var released:=InputEventJoypadButton.new();released.button_index=JOY_BUTTON_X;released.pressed=false;Input.parse_input_event(released);Input.flush_buffered_events()
 			"elbow_change": bridge.virtual_elbow_compensation=false;motion.poses.left=Basis.IDENTITY
 			"disconnect_reconnect":
@@ -232,6 +252,21 @@ func run() -> void:
 		if not roll_cube.mi.visible: break
 	check(not roll_cube.mi.visible,"pure roll still permits actual original blade collision")
 	clear_cube(roll_cube)
+	# A real cube can also be cut by camera-only wrist translation with a still IMU.
+	var source:=FixtureReceiver.new();source.phase="connected";bridge.saber_cam_receiver=source
+	motion.poses.left=Basis.IDENTITY;motion.revisions.left+=1
+	source.offer_left(0.75);await frames(6)
+	var camera_cube=make_cube(1,1,0)
+	camera_cube.position=game.left_saber.global_position+game.left_saber.global_basis.y*.8+Vector3(0.55,0,0)
+	score.restart();await frames(2)
+	for step in range(1,21):
+		source.offer_left(0.75-float(step)*0.025)
+		await frames(1)
+		if not camera_cube.mi.visible: break
+	check(not camera_cube.mi.visible and score.points>0,"camera wrist translation with a still IMU cuts an original cube")
+	check(game.left_controller.get_meta("switch_virtual_arm",false),"camera proxy remains excluded from measured arm-travel scoring")
+	clear_cube(camera_cube)
+	source.phase="waiting";await frames(3);bridge.saber_cam_receiver=null
 	# Explicit score boundary check through the unchanged original cube cut path.
 	var score_cube=make_cube(1,1,0)
 	score.restart()

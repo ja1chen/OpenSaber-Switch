@@ -15,6 +15,13 @@ var cancel_hint := Label.new()
 var footer := Control.new()
 var version_label := Label.new()
 var settings_note := Label.new()
+var saber_cam_toggle := Button.new()
+var saber_cam_label := Label.new()
+var saber_cam_status := Panel.new()
+var saber_cam_status_style := StyleBoxFlat.new()
+const SABER_CAM_OFF := Color("8292a5")
+const SABER_CAM_DISCONNECTED := Color("ff646b")
+const SABER_CAM_CONNECTED := Color("55d98b")
 const FooterIcon = preload("res://switch_adapter/left_stick_icon.gd")
 var stick_icon = FooterIcon.new()
 var vertical_icon = FooterIcon.new()
@@ -24,6 +31,7 @@ var cancel_icon = FooterIcon.new()
 var _footer_hint_key := ""
 var _tab_style_index := -1
 var _shortcuts_down := {JOY_BUTTON_Y: false, JOY_BUTTON_X: false}
+var _cam_shortcut_down := false
 var _axis_latched := {JOY_AXIS_LEFT_X: false, JOY_AXIS_LEFT_Y: false}
 var _shoulder_down := {JOY_BUTTON_LEFT_SHOULDER: false, JOY_BUTTON_RIGHT_SHOULDER: false}
 var _was_available := false
@@ -74,6 +82,50 @@ func configure(owner_bridge: Node) -> void:
 		key_box.set_corner_radius_all(8)
 		key.add_theme_stylebox_override("normal", key_box)
 		toolbar.add_child(key)
+	saber_cam_toggle.name = "SaberCamToggle"
+	saber_cam_toggle.position = Vector2(1070, 0)
+	saber_cam_toggle.size = Vector2(150, 48)
+	saber_cam_toggle.focus_mode = Control.FOCUS_NONE
+	saber_cam_toggle.accessibility_name = "Saber Cam"
+	saber_cam_toggle.set_meta("switch_tv_styled", true)
+	for style in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		saber_cam_toggle.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	saber_cam_toggle.pressed.connect(_toggle_saber_cam)
+	toolbar.add_child(saber_cam_toggle)
+	# Keep content independent of the button's hover/pressed styles so the
+	# label and status indicator remain at the same position in every state.
+	var cam_layout := HBoxContainer.new()
+	cam_layout.alignment = BoxContainer.ALIGNMENT_END
+	cam_layout.add_theme_constant_override("separation", 8)
+	cam_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	saber_cam_toggle.add_child(cam_layout)
+	cam_layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var cam_shortcut := Label.new()
+	cam_shortcut.text = "+"
+	cam_shortcut.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cam_shortcut.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cam_shortcut.add_theme_font_size_override("font_size", 17)
+	cam_shortcut.add_theme_color_override("font_color", Color("aebdcb"))
+	cam_shortcut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cam_layout.add_child(cam_shortcut)
+	saber_cam_label.text = "Saber Cam"
+	saber_cam_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	saber_cam_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	saber_cam_label.add_theme_font_size_override("font_size", 17)
+	saber_cam_label.add_theme_color_override("font_color", Color("eef4fa"))
+	saber_cam_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cam_layout.add_child(saber_cam_label)
+	var dot_holder := MarginContainer.new()
+	dot_holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot_holder.add_theme_constant_override("margin_top", 4)
+	dot_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cam_layout.add_child(dot_holder)
+	saber_cam_status.custom_minimum_size = Vector2(10, 10)
+	saber_cam_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	saber_cam_status.set_meta("switch_tv_styled", true)
+	saber_cam_status_style.set_corner_radius_all(5)
+	saber_cam_status.add_theme_stylebox_override("panel", saber_cam_status_style)
+	dot_holder.add_child(saber_cam_status)
 	_refresh_tab_style()
 	# Preserve node paths and existing signal connections on original buttons.
 	menu.get_node("Settings_Button").hide()
@@ -211,6 +263,25 @@ func _home_visible() -> bool:
 func available() -> bool:
 	return _home_visible() and not bridge.game._map_start_in_progress and not bridge.game.highscore_keyboard.visible and not menu.playlist_selector.get_popup().visible
 
+func _refresh_saber_cam() -> void:
+	saber_cam_toggle.visible = _home_visible() and bridge.saber_cam_receiver != null
+	if not saber_cam_toggle.visible: return
+	var state: Dictionary = bridge.saber_cam_receiver.status()
+	var color := SABER_CAM_DISCONNECTED
+	var description := "Not connected"
+	if state.state == "stopped":
+		color = SABER_CAM_OFF
+		description = "Off"
+	elif state.state == "connected":
+		color = SABER_CAM_CONNECTED
+		description = "Connected"
+	if saber_cam_status_style.bg_color != color: saber_cam_status_style.bg_color = color
+	if saber_cam_toggle.accessibility_description != description: saber_cam_toggle.accessibility_description = description
+
+func _toggle_saber_cam() -> void:
+	if available() and menu.delete_button.text != "Sure?": bridge.toggle_saber_cam()
+	_refresh_saber_cam()
+
 func _process(delta: float) -> void:
 	if menu == null: return
 	if _settings_repeat_direction != 0:
@@ -223,9 +294,10 @@ func _process(delta: float) -> void:
 				_settings_repeat_wait = 0.16
 	toolbar.visible = _tabs_visible()
 	footer.visible = toolbar.visible
+	_refresh_saber_cam()
 	if toolbar.visible:
 		var current := current_tab()
-		version_label.text = menu.get_node("version").text
+		version_label.text = "OpenSaber Motion"
 		settings_note.text = "Apply saves | L/R cancels" if current == 2 else ""
 		var focused := get_viewport().gui_get_focus_owner()
 		if current == 0 and not bridge.game.highscore_keyboard.visible and not menu.playlist_selector.get_popup().visible:
@@ -491,6 +563,15 @@ func _select_step(direction: int) -> void:
 	_refresh()
 
 func handle_input(event: InputEvent) -> bool:
+	if event.is_action("switch_pause"):
+		if event.is_released():
+			_cam_shortcut_down = false
+			return _home_visible() and bridge.saber_cam_receiver != null
+		if _home_visible() and bridge.saber_cam_receiver != null:
+			if not _cam_shortcut_down and not event.is_echo(): _toggle_saber_cam()
+			_cam_shortcut_down = true
+			return true
+		_cam_shortcut_down = true
 	if _home_visible() and menu.delete_button.text == "Sure?":
 		if event is InputEventJoypadMotion: return true
 		if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X:

@@ -19,4 +19,4 @@ let package = Package(name: "OpenSaberCamera", platforms: [.macOS(.v13)],
         .product(name: "SaberCore", package: "tracking"),
         .product(name: "HeadTrackingApple", package: "tracking"),
         .product(name: "HeadTrackingCore", package: "tracking")
-    ], path: ".", exclude: ["Info.plist", "Controllers", "CSDL3", "ControllerTests"], sources: ["main.swift", "VisionObservation.swift", "JoyConSender.swift"], swiftSettings: includes, linkerSettings: libraries)])
+    ], path: ".", exclude: ["Info.plist", "Controllers", "CSDL3", "ControllerTests"], sources: ["main.swift", "JoyConSender.swift"], swiftSettings: includes, linkerSettings: libraries)])

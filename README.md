@@ -2,13 +2,13 @@
 
 [简体中文](README.zh-CN.md) | [Third-party notices / 第三方声明](THIRD_PARTY_NOTICES.md)
 
-OpenSaber Motion adapts [Open Saber](https://github.com/leandrodreamer/BeepSaber) to Nintendo Switch with TV-oriented controls and Joy-Con motion input. Game scenes, map loading and core scoring originate in the pinned upstream. The current product is a Switch NRO; separate macOS and iOS applications are not implemented.
+OpenSaber Motion adapts [Open Saber](https://github.com/leandrodreamer/BeepSaber) to Nintendo Switch with TV-oriented controls and Joy-Con motion input. Game scenes, map loading and core scoring originate in the pinned upstream. The project includes a Switch NRO, a macOS camera helper and the in-development Saber Cam iPhone companion.
 
 ## Differences from upstream
 
 - Uses Godot NX, OpenGL Compatibility and a 1280 × 720 TV layout instead of the upstream OpenXR interaction path. The menu supports gamepad navigation, library management, recent songs, online search and download, and settings.
-- Reads six-axis Joy-Con samples through `NXMotion`. L/R recenter each hand immediately; X changes the reference direction and Y selects Dynamic, Accel or Original arm modes. A confirms and B cancels; gameplay pause owns the bottom control hints.
-- Adds bounded, experimental acceleration-assisted height and virtual arm positioning. Six-axis data does not establish real 3D controller position or measured arm travel; virtual displacement is not scored as real travel. Auto tilt uses current valid acceleration and can be retried while moving, but motion acceleration can affect its estimate and gravity cannot establish heading.
+- Reads six-axis Joy-Con samples through `NXMotion`. L/R recenter each hand immediately and X recenters the player position during play. On Songs, + toggles Saber Cam; positions use the camera while connected and automatically return to the Dynamic virtual arm when disconnected. A confirms and B cancels; pause shows only the position and hand recenter hints.
+- Six-axis data does not establish real 3D controller position or measured arm travel; virtual displacement is not scored as real travel. Auto tilt uses current valid acceleration and can be retried while moving, but motion acceleration can affect its estimate and gravity cannot establish heading.
 - Supports complete Noto Sans CJK SC for song titles, V4 metadata and indexed gameplay conversion, selected V3 lighting and stage rotation, synchronized song timing, optional center-wall hiding, and bounded song download/import. See [V4 support](docs/V4-SUPPORT.md) and the other [technical documents](docs/) for supported formats and limits.
 - Defers cover work during the audio-clock-driven startup intro and uses bounded background decoding for external song previews. Three original songs are included; third-party songs are not bundled.
 
@@ -18,6 +18,7 @@ The formal intro and basic dual-saber response have been checked on Switch. This
 
 | Path | Purpose |
 | --- | --- |
+| `apps/ios/SaberCam/` | iPhone point preview and Switch connection. |
 | `apps/switch/` | Switch app selection, source overlay, assets and NRO/PCK packaging. |
 | `extensions/` | Shared logic, Joy-Con input, Switch services, gameplay modes and Open Saber integration. |
 | `content/` | Original songs, retained assets and applicable notices. |
@@ -39,6 +40,8 @@ Edit canonical files under `apps/`, `extensions/`, `content/` and `tools/`; neve
 - **Native rebuilds only:** the pinned Godot NX source at `Decryptu/godot` commit `1467fbb330a5085e09f7abdbe308d6dd0e117957`, the verified `native/overlay/`, and the devkitPro toolchain. The submodule gitlink and `native/source-locks/godot-nx.json` lock its source and overlay identity. `native/Dockerfile` pins the `devkitpro/devkita64` image by digest; `native/restore_engine.py` requires Python 3.12 or later. Required modules, including Noise, CSG, FreeType and TextServerAdvanced, are listed in `native/module-baseline.txt`.
 
 ## Build and test
+
+The Saber Cam iPhone companion provides an optional local camera connection to Switch; see [Camera input](docs/CAMERA-TRACKING.md) (Chinese) for setup and limits.
 
 On macOS, `bash tools/run_camera_macos.sh --refresh` launches the desktop game and point-only camera window. By default, 640 × 480 camera wrist tracking supplies hand positions and connected Joy-Con six-axis sensors supply blade orientation independently, without visual direction detection or a presentation buffer. SDL is built locally into the current intermediate directory and bundled with the helper; no system installation is performed. No `pkg-config` is required. Processing and transport run in the background; absent camera positions retain the last handle position without disabling IMU control. The prior visual direction mode remains opt-in. See [Camera input](docs/CAMERA-TRACKING.md) for dependencies, controls, tests and limitations.
 
