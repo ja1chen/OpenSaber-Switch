@@ -41,7 +41,7 @@ Edit canonical files under `apps/`, `extensions/`, `content/` and `tools/`; neve
 
 ## Build and test
 
-The Saber Cam iPhone companion provides an optional local camera connection to Switch; see [Camera input](docs/CAMERA-TRACKING.md) (Chinese) for setup and limits.
+The Saber Cam iPhone companion provides an optional local camera connection to Switch. Set `APP_BUNDLE_ID` and `APP_TEAM_ID` in the Git-ignored `apps/ios/SaberCam/Config/Local.xcconfig`; copy `Local.xcconfig.example` from the same directory if needed. Xcode uses those values for local runs; `bash tools/build_saber_cam.sh` also accepts nonempty values from the environment for command-line builds. See [Camera input](docs/CAMERA-TRACKING.md) (Chinese) for setup and limits.
 
 On macOS, `bash tools/run_camera_macos.sh --refresh` launches the desktop game and point-only camera window. By default, 640 × 480 camera wrist tracking supplies hand positions and connected Joy-Con six-axis sensors supply blade orientation independently, without visual direction detection or a presentation buffer. SDL is built locally into the current intermediate directory and bundled with the helper; no system installation is performed. No `pkg-config` is required. Processing and transport run in the background; absent camera positions retain the last handle position without disabling IMU control. The prior visual direction mode remains opt-in. See [Camera input](docs/CAMERA-TRACKING.md) for dependencies, controls, tests and limitations.
 

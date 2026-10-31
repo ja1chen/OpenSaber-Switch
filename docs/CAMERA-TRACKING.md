@@ -8,7 +8,19 @@ Saber Cam 是独立的 iPhone 辅助程序；Switch 仍使用 Joy-Con 六轴控�
 2. 在 Switch 的 **Songs** 页面按 **+**，切换右上角的 **Saber Cam**。圆点为灰色表示关闭，红色表示未连接，绿色表示已连接；iPhone 使用相同的状态颜色。启用后自动发现并连接手机，不需要输入地址、配对码或逐次确认。再次按 + 关闭。连接期间位置来自固定初始位置与摄像头点位，手柄只提供方向；暂时看不到手时保留上次位置并继续手柄控制。断开或等待连接时自动恢复 Dynamic 虚拟手臂。
 3. 连接成功后正常选歌游玩。有效的手机腕点更新剑柄的二维位置；头点更新视角位置。游戏中按 X 以当前头点为参考回中位置，头点和双手应用同一平移；手机已连接时，L/R 只回中手柄角度，不因角度归位重置位置。连接中暂时缺帧或识别不到手时保留最近有效腕点，手柄姿态和切击继续工作；断线后立即恢复 Dynamic 虚拟手臂，L/R 沿用原有归位行为。重新获得位置时先清除不连续的扫掠，避免瞬移切击。
 
-首次在 Xcode 中打开 [`apps/ios/SaberCam/SaberCam.xcodeproj`](../apps/ios/SaberCam/SaberCam.xcodeproj)，选择 **SaberCam** scheme 和自己的签名 Team，必要时更换 Bundle Identifier，再由使用者自行安装到 iPhone。仓库不包含证书或账号。模拟器用于构建与界面检查，不能证明摄像头识别、局域网或 Switch 真机体验。进入后台会停止相机和共享；返回后重新按 **开始共享**，Switch 会继续自动搜索并重连。系统会持续给出相机相对重力的角度；本项目按最近的 90 度方向识别，轻微安装倾斜不会阻止采集。转动跨越方向象限后需固定并重新连接。[Apple：RotationCoordinator](https://developer.apple.com/documentation/avfoundation/avcapturedevice/rotationcoordinator)
+首次配置时，将 [`Local.xcconfig.example`](../apps/ios/SaberCam/Config/Local.xcconfig.example) 复制为同目录的 `Local.xcconfig`，填入自己的 `APP_BUNDLE_ID` 和 `APP_TEAM_ID`。本地文件由 Git 忽略；默认配置使用 `com.opensaber.SaberCamera` 和空 Team，真机签名时需填写自己的有效 Bundle ID 和 Team ID。之后在 Xcode 中打开 [`SaberCam.xcodeproj`](../apps/ios/SaberCam/SaberCam.xcodeproj)，选择 **SaberCam** scheme 和真机即可自行运行；Apple 账号及签名仍须在 Xcode 中可用，不要在 target 的 Build Settings 中重新写死这两个值。仓库不包含证书或账号。
+
+命令行或 CI 可用 `APP_BUNDLE_ID`、`APP_TEAM_ID` 环境变量，通过 `bash tools/build_saber_cam.sh` 传给 `xcodebuild`；脚本同时接受普通 `xcodebuild` 参数。例如只验证无签名真机编译：
+
+```sh
+APP_BUNDLE_ID=com.example.SaberCam APP_TEAM_ID=YOUR_TEAM_ID \
+  bash tools/build_saber_cam.sh -configuration Debug -sdk iphoneos \
+  -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+```
+
+显式 `xcodebuild` 构建参数优先于非空环境变量，随后依次是本地配置和仓库默认值。`SABER_CAM_DERIVED_DATA` 可覆盖脚本的本地中间产物目录。终端环境变量不会自动配置从 Dock 打开的 Xcode；Scheme 的运行环境变量也不是构建签名设置。
+
+模拟器用于构建与界面检查，不能证明摄像头识别、局域网或 Switch 真机体验。进入后台会停止相机和共享；返回后重新按 **开始共享**，Switch 会继续自动搜索并重连。系统会持续给出相机相对重力的角度；本项目按最近的 90 度方向识别，轻微安装倾斜不会阻止采集。转动跨越方向象限后需固定并重新连接。[Apple：RotationCoordinator](https://developer.apple.com/documentation/avfoundation/avcapturedevice/rotationcoordinator)
 
 手机开启共享后通过 Bonjour 发布 `_sabercam._tcp` 服务并接受一台 Switch 的连接；Switch 仅在用户开启功能后发现局域网服务并作为客户端连接。发现和传输不使用密码、认证或加密，与参考演示的直连授权方式一致，因此应只在可信 Wi-Fi 上使用；同一网络有多部手机共享时可能连接其中任意一台。关闭手机共享即可断开，Switch 会继续寻找可用手机。当前 Switch 发现使用私有 IPv4；手机不请求麦克风或照片库，也不录制视频。应用不主动记录网络地址或原始观测。
 

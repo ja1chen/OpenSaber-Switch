@@ -9,6 +9,7 @@ __pycache__/
 .DS_Store
 *.keystore
 xcuserdata/
+/apps/ios/SaberCam/Config/Local.xcconfig
 
 # Locally generated verification materials are never tracked.
 **/[Ee][Vv][Ii][Dd][Ee][Nn][Cc][Ee]*/

@@ -41,7 +41,7 @@ OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) �
 
 ## 构建与测试
 
-iPhone 辅助应用 Saber Cam 的连接、编译和范围见[摄像头输入](docs/CAMERA-TRACKING.md)。
+iPhone 辅助应用 Saber Cam 的签名信息放在 Git 忽略的 `apps/ios/SaberCam/Config/Local.xcconfig` 中；没有该文件时复制同目录的 `Local.xcconfig.example`。填写 `APP_BUNDLE_ID` 和 `APP_TEAM_ID` 后即可在 Xcode 中使用，命令行构建和连接说明见[摄像头输入](docs/CAMERA-TRACKING.md)。
 
 Mac 可通过 `bash tools/run_camera_macos.sh --refresh` 启动桌面游戏和纯点位窗口。默认 640 × 480 摄像头腕点提供手部位置，已连接 Joy-Con 的六轴独立提供剑姿态，不运行视觉剑向检测或显示缓冲。SDL 仅构建到当前中间目录并随程序打包，不安装到系统，也不需要 `pkg-config`。识别与输入处理在后台执行；摄像头丢失时保留最后剑柄位置，不停用手柄控制。原视觉方向模式保留为显式选项。依赖、操作、测试与限制见[摄像头输入](docs/CAMERA-TRACKING.md)。
 
