@@ -5,6 +5,12 @@ import TrackingStability
 
 /// Independent latest head/hand positions. Detection failures never stop the other sources.
 public struct CameraPositionTracking {
+    private var gameMapping = CameraGameMapping()
+
+    /// Call on the same tracking queue after making the image-space preview.
+    public mutating func gamePacket(from preview: CameraPacket, now: Double) -> CameraPacket {
+        gameMapping.map(preview, now: now)
+    }
     private enum Source { case body, hand }
     private struct Geometry: Equatable {
         var session: String

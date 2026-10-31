@@ -51,7 +51,9 @@ const RotationCutGuard = preload("res://switch_adapter/rotation_only_cut_guard.g
 var shoulder_compensation = ShoulderCompensation.new()
 var rotation_history: Dictionary = {}
 var position_center_down := false
-var recenter_direction := "auto"
+var recenter_mode_down := false
+var recenter_direction := "forward"
+const RECENTER_DIRECTIONS := ["forward","diagonal","up","auto","down"]
 var recenter_pressed := {"left":false,"right":false}
 var _spin_target: SpinBox
 var _spin_direction := 0
@@ -81,11 +83,8 @@ var audio_log_elapsed := 5.0
 var frame_text := ""
 var body_x := 0.0
 var body_y := 0.0
-const CAMERA_HEAD_SMOOTHING_SECONDS := 0.045
-const CAMERA_HEAD_MAX_SPEED := 2.0 # Game-space units per second, not measured player speed.
-# Three face heights span the default two grips; this is a game mapping baseline.
-const CAMERA_FACE_GAME_HEIGHT := VirtualArmModel.REST_HAND_HALF_SPAN*2.0/3.0
-const CAMERA_HEAD_BASE_HEIGHT := VirtualArmModel.REST_HAND_HEIGHT+CAMERA_FACE_GAME_HEIGHT*2.0
+const CAMERA_DEFAULT_DEPTH := 1.0
+const FORWARD_MOVE_SPEED := 1.0
 var camera_space_identity := ""
 var position_origin := Vector2.ZERO
 var position_center_pending := false
@@ -115,9 +114,12 @@ func _enter_tree() -> void:
 	_bind("switch_pause", KEY_P, JOY_BUTTON_START)
 	_bind("switch_diagnostics", KEY_F3, JOY_BUTTON_BACK)
 	_bind("switch_center_position", KEY_G, JOY_BUTTON_Y) # Physical Nintendo X -> Godot Y.
+	_bind("switch_recenter_direction", KEY_Y, JOY_BUTTON_X) # Physical Nintendo Y -> Godot X.
+	_bind("switch_move_forward", KEY_W, JOY_BUTTON_DPAD_UP)
+	_bind("switch_move_backward", KEY_S, JOY_BUTTON_DPAD_DOWN)
 	_bind_trigger("switch_left_recenter", JOY_AXIS_TRIGGER_LEFT)
 	_bind_trigger("switch_right_recenter", JOY_AXIS_TRIGGER_RIGHT)
-	for obsolete in ["switch_pose_source","switch_left_sheath","switch_right_sheath","switch_recenter_direction","switch_control_mode"]:
+	for obsolete in ["switch_pose_source","switch_left_sheath","switch_right_sheath","switch_control_mode"]:
 		if InputMap.has_action(obsolete): InputMap.erase_action(obsolete)
 
 func _bind(action: String, key: Key, button: JoyButton) -> void:
@@ -238,12 +240,12 @@ func _finish_setup() -> void:
 	game.right_controller.configure_switch_haptics(motion, "right")
 	game.xr_origin.transform = Transform3D(Basis.IDENTITY,Vector3(0,Settings.player_height_offset,0))
 	var camera := game.get_node("XROrigin3D/XRCamera3D") as Camera3D
-	camera.position = Vector3(0,1.45,2.3)
+	camera.position = Vector3(0,1.45,CAMERA_DEFAULT_DEPTH)
 	camera.look_at(Vector3(0,1.4,-5))
 	camera.current = true
 	camera.cull_mask = 1
 	# The head collision stays at the gameplay beat line, not the TV viewing camera.
-	(game.get_node("XROrigin3D/XRCamera3D/PlayerHead") as Node3D).position.z = -2.3
+	(game.get_node("XROrigin3D/XRCamera3D/PlayerHead") as Node3D).position.z = -CAMERA_DEFAULT_DEPTH
 	game.left_controller.position = Vector3(-0.3,1.05,0.05)
 	game.right_controller.position = Vector3(0.3,1.05,0.05)
 	game.left_ui_raycast.set_process(false)
@@ -438,6 +440,8 @@ func _configure_home_panel_style() -> void:
 func _physics_process(dt: float) -> void:
 	if not initialized: return
 	if previous_state != game.gamestate: _state_changed()
+	if game.gamestate == game.gamestate_playing:
+		game.xr_origin.position.z += Input.get_axis("switch_move_forward","switch_move_backward") * FORWARD_MOVE_SPEED * dt
 	if camera_input != null:
 		_update_automatic_control_mode(true)
 		_camera_physics(dt)
@@ -519,7 +523,8 @@ func _camera_physics(dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	camera_input.poll(now)
 	if not camera_visual_mode: camera_motion.poll(now)
-	var mode_matches: bool = camera_input.frame.get("version") == (2 if camera_visual_mode else 3)
+	var version: Variant = camera_input.frame.get("version",0)
+	var mode_matches: bool = version == 2 if camera_visual_mode else (version == 3 or version == 4)
 	_sync_camera_space(camera_input)
 	var head: Variant = _camera_head_position(camera_input,now) if mode_matches else null
 	if head != null: _update_camera_body(head,dt)
@@ -553,9 +558,13 @@ func _camera_physics(dt: float) -> void:
 			var fresh_position: bool = mapped != null
 			if fresh_position:
 				position_reset = not camera_position_live[side] or position_id != camera_position_continuity[side]
-				position = Vector3(clampf(mapped.x-position_origin.x,-1.1,1.1),clampf(mapped.y-position_origin.y,0.3,2.0),VirtualArmModel.REST_HAND_DEPTH)
+				phone_position[side] = mapped
 				camera_position_continuity[side] = position_id
 			camera_position_live[side] = fresh_position
+			# Reuse the held game-space point on desktop too, so X translates a
+			# temporarily missing hand exactly as it does on the Switch path.
+			if phone_position[side] != null:
+				position = Vector3(clampf(phone_position[side].x-position_origin.x,-1.1,1.1),clampf(phone_position[side].y-position_origin.y,0.3,2.0),VirtualArmModel.REST_HAND_DEPTH)
 		var continuous: bool = valid and camera_valid[side] and identity == camera_continuity[side] and not position_reset
 		# Monocular points are a game-plane proxy, not measured 3D arm travel.
 		controller.set_meta("switch_virtual_arm",true)
@@ -581,25 +590,22 @@ func _sync_camera_space(source) -> void:
 	camera_space_identity = identity
 	# Held phone positions belong to the old reference. Keep the displayed grips
 	# while the new coordinate space is waiting for a face or a fresh wrist.
-	if camera_input == null:
-		for side: String in ["left","right"]:
-			if phone_position[side] != null:
-				var controller: BeepSaberController = game.left_controller if side == "left" else game.right_controller
-				phone_position[side] = Vector2(controller.position.x,controller.position.y)
+	for side: String in ["left","right"]:
+		if phone_position[side] != null:
+			var controller: BeepSaberController = game.left_controller if side == "left" else game.right_controller
+			phone_position[side] = Vector2(controller.position.x,controller.position.y)
 	position_origin = Vector2.ZERO
 	_reset_position_sweeps()
 
 func _camera_head_position(source, now: int) -> Variant:
-	var point: Variant = source.body_point("head",now) if source.uses_body_space() else source.point("head",now)
+	var point: Variant = source.point("head",now)
 	if point == null: return null
-	return point*CAMERA_FACE_GAME_HEIGHT if source.uses_body_space() else _head_game_position(point)
+	return point if source.uses_game_space() else _head_game_position(point)
 
 func _camera_hand_position(source, side: String, now: int) -> Variant:
-	var point: Variant = source.body_point(side,now) if source.uses_body_space() else source.point(side,now)
+	var point: Variant = source.point(side,now)
 	if point == null: return null
-	if source.uses_body_space():
-		return Vector2(point.x*CAMERA_FACE_GAME_HEIGHT,CAMERA_HEAD_BASE_HEIGHT+point.y*CAMERA_FACE_GAME_HEIGHT)
-	return Vector2((point.x-0.5)*2.2,point.y*2.0)
+	return point if source.uses_game_space() else Vector2((point.x-0.5)*2.2,point.y*2.0)
 
 func _reset_position_sweeps() -> void:
 	phone_reset = {"left":true,"right":true}
@@ -616,16 +622,12 @@ func _update_camera_body(raw: Vector2, dt: float) -> void:
 		position_center_pending = false
 		body_x = 0.0; body_y = 0.0
 		_reset_position_sweeps()
+	# The sender already normalized and smoothed this head point. Only the
+	# player's local recenter translation and playable-area bounds remain here.
 	var centered := raw-position_origin
-	var target := Vector2(clampf(centered.x,-1.1,1.1),clampf(centered.y,-0.65,0.35))
-	var current := Vector2(body_x,body_y)
-	# Follow the latest measured target every physics tick. No extrapolation or
-	# delayed frame queue; bounded movement also handles a newly acquired head.
-	var step_time := minf(dt,0.05)
-	var step := ((target-current)*(1.0-exp(-step_time/CAMERA_HEAD_SMOOTHING_SECONDS))).limit_length(CAMERA_HEAD_MAX_SPEED*step_time)
-	body_x = current.x+step.x
-	body_y = current.y+step.y
-	(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(body_x,1.45+body_y,2.3)
+	body_x = clampf(centered.x,-1.1,1.1)
+	body_y = clampf(centered.y,-0.65,0.35)
+	(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(body_x,1.45+body_y,CAMERA_DEFAULT_DEPTH)
 
 func _center_game_position() -> void:
 	var source = camera_input
@@ -644,7 +646,8 @@ func _center_game_position() -> void:
 		position_origin = Vector2.ZERO
 		position_center_pending = false
 	body_x = 0.0; body_y = 0.0
-	(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(0,1.45,2.3)
+	game.xr_origin.position.z = 0.0
+	(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(0,1.45,CAMERA_DEFAULT_DEPTH)
 	_reset_position_sweeps()
 	_show_control_status("Position centered")
 
@@ -664,7 +667,7 @@ func _update_body(dt: float) -> void:
 	body_x = move_toward(body_x, x * 1.1, dt * 3.0)
 	body_y = move_toward(body_y, -crouch * 0.65, dt * 3.0)
 	var camera := game.get_node("XROrigin3D/XRCamera3D") as Camera3D
-	camera.position = Vector3(body_x,1.45+body_y,2.3)
+	camera.position = Vector3(body_x,1.45+body_y,CAMERA_DEFAULT_DEPTH)
 	# The virtual arm applies body offsets after its local shoulder pose; the XR
 	# origin still owns the existing player-height offset.
 
@@ -747,7 +750,7 @@ func _process(dt: float) -> void:
 	elif control_status.text.begins_with("Waiting for controller tracking:"):
 		control_status_until_msec = 0
 		control_status.hide()
-	hint.text = "L/ZL: left center | R/ZR: right center | X: center position"
+	hint.text = "D-pad up/down: forward/back | L/ZL: left center | R/ZR: right center | Y: center angle (%s) | X: center position" % _recenter_direction_name()
 
 func _update_hint_visibility() -> void:
 	# Only a paused, loaded song shows the bottom control guide. Other labels,
@@ -796,6 +799,7 @@ func _state_changed() -> void:
 		saber.saber_visual.tail.last_pos.clear()
 		saber.saber_visual.tail.imm_geo.clear_surfaces()
 	position_center_down = Input.is_action_pressed("switch_center_position")
+	recenter_mode_down = Input.is_action_pressed("switch_recenter_direction")
 	for side in ["left","right"]: recenter_pressed[side] = Input.is_action_pressed("switch_"+side+"_recenter")
 	_update_hint_visibility()
 	if lan_panel != null and lan_panel.visible and game.gamestate != game.gamestate_mapselection: lan_panel.cancel_and_close()
@@ -880,6 +884,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if home_browser.handle_input(event):
 		get_viewport().set_input_as_handled()
+		return
+	if event.is_action("switch_recenter_direction"):
+		var allowed := game.gamestate == game.gamestate_paused
+		if event.is_released():
+			recenter_mode_down = Input.is_action_pressed("switch_recenter_direction")
+		elif event.is_pressed() and not event.is_echo():
+			if not recenter_mode_down and allowed: _cycle_recenter_direction()
+			recenter_mode_down = true
+		if allowed: get_viewport().set_input_as_handled()
 		return
 	if event.is_action("switch_center_position"):
 		var allowed := _can_center_position()
@@ -1138,6 +1151,20 @@ func _recenter_direction_name() -> String:
 		return "Auto tilt (waiting)" if waiting else "Auto tilt"
 	return {"diagonal":"Diagonal","up":"Up","forward":"Forward","down":"Down"}[recenter_direction]
 
+func _cycle_recenter_direction() -> void:
+	recenter_direction = RECENTER_DIRECTIONS[(RECENTER_DIRECTIONS.find(recenter_direction)+1)%RECENTER_DIRECTIONS.size()]
+	motion.set_auto_tilt_enabled(recenter_direction == "auto")
+	_request_recenter()
+	virtual_arm.reset(); shoulder_compensation.reset()
+	rotation_history.clear()
+	ready_frames = {"left":0,"right":0}
+	revisions = {"left":-1,"right":-1}
+	for saber in [game.left_saber,game.right_saber]:
+		saber.set_swingcast_enabled(false)
+		saber.controller.set_meta("switch_pose_valid", false)
+		saber.controller.set_meta("switch_input_motion", false)
+	_show_control_status("Center angle: " + _recenter_direction_name())
+
 func _phone_connected() -> bool:
 	return saber_cam_receiver != null and saber_cam_receiver.status().state == "connected"
 
@@ -1207,7 +1234,7 @@ func _update_automatic_control_mode(camera_connected: bool) -> void:
 		# The phone supplies head position; start at the fixed origin until a
 		# valid head arrives instead of carrying over joystick displacement.
 		body_x = 0.0; body_y = 0.0
-		(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(0,1.45,2.3)
+		(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(0,1.45,CAMERA_DEFAULT_DEPTH)
 
 func _show_control_status(text: String) -> void:
 	control_status.text = text

@@ -21,6 +21,11 @@ public struct CameraBodySpace: Codable, Sendable {
     public var age_ms: Double?
     public var continuity: String?
 }
+/// v4 positions are mirrored, distance-normalized game-plane coordinates.
+public struct CameraGameSpace: Codable, Sendable {
+    public var epoch: UInt64
+    public var revision: UInt64
+}
 public struct CameraPacket: Codable, Sendable {
     public var version = 2
     public var mode = "visual"
@@ -32,6 +37,7 @@ public struct CameraPacket: Codable, Sendable {
     public var right: CameraHand?
     public var head: CameraHead?
     public var body_space: CameraBodySpace?
+    public var game_space: CameraGameSpace?
 
     public func preview(after elapsed: Double) -> Self? { aged(after: elapsed) }
 

@@ -178,7 +178,7 @@ func run() -> void:
 	var game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
 	while not game._startup_intro.finished:await process_frame
 	var bridge=game.get_node("SwitchAdapter");bridge.set_physics_process(false);bridge.set_process(false);bridge.previous_state=game.gamestate
-	check(bridge.recenter_direction=="auto" and bridge.motion.auto_tilt_enabled,"default Auto activates its revision and sweep handling before any X press")
+	check(bridge.recenter_direction=="forward" and not bridge.motion.auto_tilt_enabled,"default Forward does not enable Auto tilt")
 	var old_motion=bridge.motion;old_motion.set_process(false);old_motion.set_physics_process(false)
 	var render:=RenderMotion.new();bridge.add_child(render);bridge.motion=render;bridge.recenter_direction="auto"
 	var points: float=root.get_node("Scoreboard").points
@@ -209,7 +209,7 @@ func run() -> void:
 					elif i%10>=3:check(controller.get_meta("switch_pose_valid") and controller.get_meta("switch_input_motion"),"continuous Auto movement remains eligible "+control)
 			for side in ["left","right"]:check(travel[side]>0.02,"Auto permits visible grip travel in every Y mode "+side+control)
 	check(root.get_node("Scoreboard").points==points,"automatic frame captures never grant points")
-	check(not InputMap.has_action("switch_recenter_direction") and InputMap.has_action("switch_center_position"),"X centers position rather than changing direction")
+	check(InputMap.has_action("switch_recenter_direction") and InputMap.has_action("switch_center_position"),"Y angle selection and X position centering have separate actions")
 	render.states.left="held"
 	check(bridge._recenter_direction_name().contains("waiting"),"provisional held tilt is not presented as completed calibration")
 	render.states.left="ready"
@@ -341,7 +341,8 @@ func check_actual_controls(game,bridge) -> void:
 		await tap(JOY_BUTTON_LEFT_SHOULDER);bridge._physics_process(1.0/60.0)
 		blade=(game.left_saber.saber_visual.tip.global_position-game.left_saber.saber_visual.get_node("Hilt_Mesh").global_position).normalized()
 		check(blade.distance_to(Vector3(0,0.8,-0.6))<0.00001,"repeated L clears horizontal motion without losing elevation")
-	# Y no longer selects a position mode or changes tilt and neutral.
+	# During play Y changes neither the position mode nor the angle neutral.
+	game.gamestate=game.gamestate_playing;bridge.previous_state=game.gamestate
 	feed(motion,Vector3.BACK);motion.request_recenter()
 	bridge.control_mode="dynamic"
 	var poses: Dictionary={}
@@ -354,7 +355,7 @@ func check_actual_controls(game,bridge) -> void:
 	bridge._physics_process(1.0/60.0)
 	check(bridge.control_mode=="dynamic","Y does not select a position mode inside Auto")
 	for side in ["left","right"]:
-		check(error(motion.get_auto_tilt_frame(side),poses[side])<0.00001 and motion.side_status(side).neutral_revision==neutral[side],"Y retains tilt and neutral")
+		check(error(motion.get_auto_tilt_frame(side),poses[side])<0.00001 and motion.side_status(side).neutral_revision==neutral[side],"playing Y retains tilt and neutral")
 	var reference:=RenderMotion.new();bridge.add_child(reference)
 	for side in ["left","right"]:
 		reference.poses[side]=motion.get_auto_tilt_frame(side)*motion.get_pose(side)

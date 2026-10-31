@@ -224,7 +224,9 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         }
         let wall = Date().timeIntervalSince1970
         let next = visualMode ? tracking.packet(now: now, wallTime: wall) : positionTracking.packet(now: now, wallTime: wall)
-        guard let packet = next, let bytes = try? JSONEncoder().encode(packet) else { return }
+        guard let packet = next else { return }
+        let gamePacket = visualMode ? packet : positionTracking.gamePacket(from: packet, now: now)
+        guard let bytes = try? JSONEncoder().encode(gamePacket) else { return }
         lock.lock()
         guard running else { lock.unlock(); return }
         latest = (packet,packet.body_space?.aspect ?? aspect,now); lock.unlock()

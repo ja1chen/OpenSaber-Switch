@@ -2,6 +2,32 @@
 import hashlib, json, re, shutil
 from pathlib import Path
 
+def extend_stage_toward_camera(scene):
+    """Extend the visual floor and lines behind the fixed TV camera."""
+    floor_transform = 'Transform3D(-3.9101e-06, 0, 3, 0, 1, 0, -24, 0, -4.88762e-07, 0, 0, -24)'
+    lowered_floor = 'Transform3D(-3.9101e-06, 0, 3, 0, 1, 0, -24, 0, -4.88762e-07, 0, -0.02, -24)'
+    scene = scene.replace(floor_transform, lowered_floor)
+    floor_child = '\n[node name="line0" type="MeshInstance3D" parent="Level/floor"]'
+    extension = '''
+[node name="NearFloorExtension" type="MeshInstance3D" parent="Level"]
+transform = Transform3D(0, 0, 3, 0, 1, 0, -2.05, 0, 0, 0, -0.02, 2)
+layers = 3
+material_override = SubResource("18")
+mesh = SubResource("19")
+'''
+    scene = scene.replace(floor_child, extension + floor_child)
+
+    # Keep the original far ends fixed while extending the five lane lines.
+    line = 'Transform3D(1, 0, 6.82121e-16, 0, 1, 0, -2.27374e-13, 0, 0.003, 0, 0.01, '
+    extended_line = 'Transform3D(1.0833333333, 0, 6.82121e-16, 0, 1, 0, -2.27374e-13, 0, 0.003, -0.0833333333, 0.01, '
+    scene = scene.replace(line, extended_line)
+
+    # Extend both illuminated rails without changing their far ends or materials.
+    for side in ('3', '-3'):
+        rail = f'1.49852, {side}, 0, -23.8955)'
+        scene = scene.replace(rail, f'1.62352, {side}, 0, -21.8955)')
+    return scene
+
 def apply(OUT, REPO, GAME_VERSION, EXCLUDE):
     changes={}
     contract=json.loads((REPO/'extensions/integrations/opensaber/profiles/switch/patch-series.json').read_text())
@@ -644,8 +670,12 @@ func _apply_stage_colors(beat: float) -> void:
     # 2D TV presentation reuses original controls; original virtual ray input is off.
     edit('OQ_Toolkit/OQ_UI2D/scripts/OQ_UI2DCanvas.gd',lambda s:func(s,'_input','func _input(_event: InputEvent) -> void:\n\tpass'))
     # Avoid original packaged song cover reference on the highscore template.
+    def adapt_scene(path,s):
+     s=re.sub(r'path="res://game/data/maps/[^\"]+"','path="res://game/data/beepsaber_logo.png"',s)
+     return extend_stage_toward_camera(s) if path.as_posix()=='game/event_driver.tscn' else s
     for p in sorted(OUT.rglob('*.tscn')):
-     edit(p.relative_to(OUT),lambda s:re.sub(r'path="res://game/data/maps/[^\"]+"','path="res://game/data/beepsaber_logo.png"',s))
+     path=p.relative_to(OUT)
+     edit(path,lambda s:adapt_scene(path,s))
     # Restore pinned catalog UI through our bounded transport/install adapters.
     from restore_catalog import apply as restore_catalog
     restore_catalog(OUT,edit,func,sub)

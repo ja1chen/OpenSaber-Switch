@@ -266,6 +266,22 @@ func run() -> void:
 	check(not camera_cube.mi.visible and score.points>0,"camera wrist translation with a still IMU cuts an original cube")
 	check(game.left_controller.get_meta("switch_virtual_arm",false),"camera proxy remains excluded from measured arm-travel scoring")
 	clear_cube(camera_cube)
+	# In camera mode, the player's forward translation may also carry a still blade through a cube.
+	source.offer_left(0.5);await frames(6)
+	var depth_cube=make_cube(1,1,0)
+	depth_cube.position=game.left_saber.global_position+game.left_saber.global_basis.y*.8+Vector3(0,0,-1.1)
+	score.restart();await frames(3)
+	var still_hand: Vector3=game.left_controller.position
+	Input.action_press("switch_move_forward")
+	for tick in 90:
+		source.offer_left(0.5)
+		await frames(1)
+		if not depth_cube.mi.visible: break
+	Input.action_release("switch_move_forward")
+	check(not depth_cube.mi.visible and score.points>0 and game.left_controller.position.is_equal_approx(still_hand) and motion.poses.left==Basis.IDENTITY,"connected D-pad translation can carry a stationary blade through a cube")
+	check(load("res://switch_adapter/virtual_arm_score_guard.gd").travel_distance_factor(game.left_controller)==0.0,"D-pad translation is not counted as measured arm travel")
+	clear_cube(depth_cube)
+	bridge._center_game_position()
 	source.phase="waiting";await frames(3);bridge.saber_cam_receiver=null
 	# Explicit score boundary check through the unchanged original cube cut path.
 	var score_cube=make_cube(1,1,0)

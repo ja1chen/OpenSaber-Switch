@@ -161,7 +161,7 @@ func _run(test_options: Dictionary) -> void:
 							var frame: Variant = JSON.parse_string(decoded.get_string_from_utf8())
 							# The Switch Unix-time implementation returns zero; compare the
 							# phone's monotonic sent time with the mapped monotonic clock.
-							if frame is Dictionary and frame.get("version") == 3 and frame.get("session") == session and input.ingest(frame,now,Time.get_ticks_usec()/1000000.0-offset):
+							if frame is Dictionary and (frame.get("version") == 3 or frame.get("version") == 4) and frame.get("session") == session and input.ingest(frame,now,Time.get_ticks_usec()/1000000.0-offset):
 								var snapshot := {"frame":input.frame.duplicate(true),"received":input.last_received,"transit_ms":input.transit_ms}
 								_mutex.lock(); _latest = snapshot; _mutex.unlock()
 						else: disconnect = true

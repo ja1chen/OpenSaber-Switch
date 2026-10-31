@@ -16,6 +16,8 @@ func exercise()->void:
 	var game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
 	await create_timer(3.0).timeout
 	var bridge=game.get_node("SwitchAdapter")
+	check(bridge.recenter_direction == "forward","Mac camera mode also defaults to Forward")
+	bridge.recenter_direction = "up" # Existing independent-IMU fixtures use an upright neutral.
 	bridge.camera_input=CameraInput.new();bridge.camera_motion=CameraMotion.new();bridge.camera_visual_mode=false
 	var now:=Time.get_ticks_msec()
 	check(bridge.camera_input.ingest(JSON.parse_string(JSON.stringify(position(1))),now),"position-only protocol needs no direction")
@@ -108,5 +110,45 @@ func exercise()->void:
 	bridge.camera_motion.hands.left.received=now-101
 	bridge._camera_physics(1.0/60)
 	check(not game.left_saber.visible and not game.left_controller.get_meta("switch_pose_valid",true),"IMU timeout still disables invalid orientation")
+	# Pause Y uses the same mode cycle on the independent Mac IMU path.
+	game._startup_intro.finished = true
+	game.gamestate = game.gamestate_paused; bridge.previous_state = game.gamestate
+	now = Time.get_ticks_msec()
+	bridge.camera_motion = CameraMotion.new()
+	bridge.camera_motion.ingest(sensor(1,Quaternion.IDENTITY),now)
+	bridge.camera_motion.ingest(sensor(2,Quaternion.IDENTITY,"right"),now)
+	bridge._camera_physics(1.0/60)
+	var before_y: Vector3 = game.left_controller.position
+	var origin_before_y: Vector2 = bridge.position_origin
+	for mode in ["auto","down","forward","diagonal","up"]:
+		var event := InputEventJoypadButton.new(); event.button_index = JOY_BUTTON_X; event.pressed = true
+		bridge._input(event); event.pressed = false; bridge._input(event)
+		bridge._camera_physics(1.0/60)
+		check(bridge.recenter_direction == mode and game.left_controller.position.is_equal_approx(before_y) and bridge.position_origin == origin_before_y,"Mac pause Y changes angle without moving the grip or X reference: "+mode)
+		for saber in [game.left_saber,game.right_saber]:
+			var expected: Vector3 = {"forward":Vector3.FORWARD,"down":Vector3.DOWN,"auto":Vector3.UP,"up":Vector3.UP}.get(mode,saber.basis.y.normalized())
+			check(saber.global_basis.y.normalized().is_equal_approx(expected),"Mac Y applies the new neutral to both blades immediately: "+mode)
+	# X must translate held desktop grips too; camera absence never blocks IMU.
+	var final_point := position(5)
+	final_point.version=4; final_point.game_space={"epoch":1,"revision":1}
+	final_point.left.position=[-0.3,0.865]; final_point.head={"position":[0.2,0.1],"age_ms":0}
+	now=Time.get_ticks_msec()
+	bridge.camera_input.ingest(final_point,now)
+	bridge.camera_motion.ingest(sensor(3,Quaternion.IDENTITY),now)
+	bridge._camera_physics(1.0/60); bridge._camera_physics(1.0/60)
+	var held_basis: Basis=game.left_controller.basis
+	var missing_final := final_point.duplicate(true)
+	missing_final.sequence=6; missing_final.state_time=6; missing_final.left=null
+	bridge.camera_input.ingest(missing_final,now); bridge._camera_physics(1.0/60)
+	game.xr_origin.position.z=0.4
+	bridge._center_game_position(); bridge._camera_physics(1.0/60)
+	check(game.left_controller.position.distance_to(Vector3(-0.5,0.765,0.05))<0.00001,"desktop X translates a held missing hand by the same head reference")
+	check(is_zero_approx(game.xr_origin.position.z) and game.get_node("XROrigin3D/XRCamera3D").position.distance_to(Vector3(0,1.45,1))<0.00001,"desktop X restores the shared camera and player depth")
+	missing_final.sequence=7; missing_final.state_time=7; missing_final.head=null
+	bridge.camera_input.ingest(missing_final,now); bridge._center_game_position()
+	missing_final.sequence=8; missing_final.state_time=8; missing_final.head={"position":[0.4,0.2],"age_ms":0}
+	bridge.camera_input.ingest(missing_final,now); bridge._camera_physics(1.0/60); bridge._camera_physics(1.0/60)
+	check(not bridge.position_center_pending and game.left_controller.position.distance_to(Vector3(-0.7,0.665,0.05))<0.00001,"the next head resolves pending desktop X without leaving the held hand behind")
+	check(game.left_controller.basis.is_equal_approx(held_basis) and game.left_controller.get_meta("switch_pose_valid",false),"held-hand recenter preserves the live IMU pose and restores ordinary cuts")
 	print("CAMERA_FUSION_RESULT ",JSON.stringify({"checks":checks,"failures":failures}))
 	game.queue_free();quit(0 if failures.is_empty() else 1)

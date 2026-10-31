@@ -26,8 +26,10 @@ if not (a.project / 'project.godot').is_file():
     raise SystemExit('Compose and import an isolated test project first; see docs/CAMERA-TRACKING.md.')
 current = root / 'build/intermediate/current'
 current.mkdir(parents=True, exist_ok=True)
+mapping_fixture = current / 'camera-game-fixtures.json'
 if not a.skip_swift:
     env = dict(os.environ)
+    env['SABERCAM_GAME_FIXTURES'] = str(mapping_fixture)
     xcode = Path('/Applications/Xcode.app/Contents/Developer')
     if 'DEVELOPER_DIR' not in env and xcode.is_dir(): env['DEVELOPER_DIR'] = str(xcode)
     log = current / 'camera-swift-tests.log'
@@ -39,7 +41,7 @@ if not a.skip_swift:
     failures = [name for name, outcome in cases if outcome != 'passed']
     expected = ('CameraAdapterTests', 'LiveTrackingStabilityTests', 'SaberVisibilityTests', 'GripAnchorStabilityTests',
                 'GripGeometryTests', 'KnuckleGripTests', 'HandStabilizationTests', 'AdaptivePointFilterTests', 'HeadTrackingCoreTests',
-                'HeadPointStabilizerTests', 'HeadPipelineLifecycleTests', 'CameraPositionTests', 'CameraPositionContinuityTests', 'CameraHandPositionTests', 'CameraPreviewOverlayTests', 'CameraCapturePlanTests', 'CameraBodySpaceTests', 'FaceScaleTrackerTests', 'IMUAttitudeTests', 'LatestFrameWorkerTests', 'PhoneBroadcasterTests', 'PhoneOrientationTests')
+                'HeadPointStabilizerTests', 'HeadPipelineLifecycleTests', 'CameraPositionTests', 'CameraPositionContinuityTests', 'CameraHandPositionTests', 'CameraPreviewOverlayTests', 'CameraCapturePlanTests', 'CameraBodySpaceTests', 'CameraGameMappingTests', 'FaceScaleTrackerTests', 'IMUAttitudeTests', 'LatestFrameWorkerTests', 'PhoneBroadcasterTests', 'PhoneOrientationTests')
     missing = [suite for suite in expected if not any(suite in name for name, _ in cases)]
     payload = {'checks': len(cases), 'failures': failures + missing}
     print('CAMERA_STABILITY_RESULT', json.dumps(payload), flush=True)
@@ -60,8 +62,8 @@ if not a.skip_swift:
     if result.returncode or payload['checks'] < 3 or payload['failures']:
         raise SystemExit(f'Controller checks failed; see {log}')
 with tempfile.TemporaryDirectory(prefix='camera-tests-', dir=current) as tmp:
-    env = dict(os.environ, SDL_JOYSTICK_HIDAPI='0', SDL_JOYSTICK_IOKIT='0', SDL_JOYSTICK_MFI='0', HOME=tmp, XDG_DATA_HOME=tmp+'/data', XDG_CONFIG_HOME=tmp+'/config', XDG_CACHE_HOME=tmp+'/cache')
-    for test, marker in [('camera_input.gd', 'CAMERA_INPUT_RESULT'), ('camera_body_space.gd', 'CAMERA_BODY_SPACE_RESULT'), ('camera_integration.gd', 'CAMERA_INTEGRATION_RESULT'), ('camera_hold.gd', 'CAMERA_HOLD_RESULT'), ('camera_fusion.gd', 'CAMERA_FUSION_RESULT'), ('saber_cam_receiver.gd', 'SABER_CAM_RECEIVER_RESULT'), ('saber_cam_game.gd', 'SABER_CAM_GAME_RESULT')]:
+    env = dict(os.environ, SABERCAM_GAME_FIXTURES=str(mapping_fixture), SDL_JOYSTICK_HIDAPI='0', SDL_JOYSTICK_IOKIT='0', SDL_JOYSTICK_MFI='0', HOME=tmp, XDG_DATA_HOME=tmp+'/data', XDG_CONFIG_HOME=tmp+'/config', XDG_CACHE_HOME=tmp+'/cache')
+    for test, marker in [('camera_input.gd', 'CAMERA_INPUT_RESULT'), ('camera_body_space.gd', 'CAMERA_BODY_SPACE_RESULT'), ('camera_integration.gd', 'CAMERA_INTEGRATION_RESULT'), ('camera_hold.gd', 'CAMERA_HOLD_RESULT'), ('camera_fusion.gd', 'CAMERA_FUSION_RESULT'), ('saber_cam_receiver.gd', 'SABER_CAM_RECEIVER_RESULT'), ('saber_cam_game.gd', 'SABER_CAM_GAME_RESULT'), ('camera_reach.gd', 'CAMERA_REACH_RESULT')]:
         command = [a.godot, '--headless', '--path', str(a.project.resolve()), '--script', str(root / 'tests/camera' / test)]
         log = current / ('camera-test-' + Path(test).stem + '.log')
         with log.open('w') as output:

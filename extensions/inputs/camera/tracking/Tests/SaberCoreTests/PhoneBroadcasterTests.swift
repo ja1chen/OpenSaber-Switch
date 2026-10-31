@@ -146,6 +146,7 @@ final class PhoneBroadcasterTests: XCTestCase {
         try publish(port)
         let deadline = Date().addingTimeInterval(35)
         var switched = false, sequence: UInt64 = 0
+        var mapping = CameraGameMapping()
         while Date() < deadline && !FileManager.default.fileExists(atPath:donePath) {
             if !switched && FileManager.default.fileExists(atPath:breakPath) {
                 server.stop(); id = UUID()
@@ -156,7 +157,7 @@ final class PhoneBroadcasterTests: XCTestCase {
             var packet = sample(session:id,sequence:sequence)
             packet.head = .init(position:[0.5,0.75],age_ms:20)
             packet.body_space = .init(aspect:0.75,epoch:1,head_height:0.1,age_ms:20,continuity:"head/1")
-            server.offer(packet)
+            server.offer(mapping.map(packet,now:ProcessInfo.processInfo.systemUptime))
             Thread.sleep(forTimeInterval:0.03)
         }
         XCTAssertTrue(switched,"first connection requested a restart")

@@ -539,7 +539,7 @@
     {
       "path": "game/event_driver.tscn",
       "before_sha256": "4db7d3a77fa09b43543d7a098d8a255f85ebc55905f72eccde972aad89e5d8e4",
-      "after_sha256": "4db7d3a77fa09b43543d7a098d8a255f85ebc55905f72eccde972aad89e5d8e4"
+      "after_sha256": "cab2a6a4563283004c114dae1b693bb848f2e06d33e68ab286a0c58b98ab45cf"
     },
     {
       "path": "game/floor.tscn",
@@ -648,7 +648,7 @@
     }
   ],
   "implementation": "extensions/integrations/opensaber/profiles/switch/patches/switch.py",
-  "implementation_sha256": "8c1d84915fc91b9e9c97ac3bbb811ed60f8f6ab4145daf41c40609fa089a8784",
+  "implementation_sha256": "0790a9d1b0a770d3e85c1bb6fd281918daa215fb703fe8716bd911f9f190645b",
   "validation": [
     "tests/compose/test_upstream_source.py",
     "tools/build.py test"

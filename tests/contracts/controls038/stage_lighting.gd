@@ -46,6 +46,17 @@ func run() -> void:
 	event_class=load("res://game/BeatmapInfo/EventInfo.gd")
 	map_class=load("res://game/Map.gd")
 	driver=game.event_driver
+	var standing := game.standing_ground.get_node("Node3D/cutFloor") as MeshInstance3D
+	var platform_material := standing.material_override as StandardMaterial3D
+	var runway := driver.get_node("Level/floor") as MeshInstance3D
+	var extension := driver.get_node("Level/NearFloorExtension") as MeshInstance3D
+	check(platform_material.albedo_texture == game.standing_ground.sub_viewport.get_texture() and is_zero_approx(platform_material.metallic),"standing platform retains its original material")
+	check(platform_material.emission_texture == game.standing_ground.sub_viewport.get_texture(),"saber marks retain their emission texture")
+	check(runway.global_position.y < standing.global_position.y and extension.global_position.y < standing.global_position.y,"runway and extension are under the platform")
+	for index in 5:
+		var line := runway.get_node("line%d" % index) as MeshInstance3D
+		check(line.global_position.y < standing.global_position.y,"runway line %d stays below the platform" % index)
+	check(extension.material_override == runway.material_override,"near extension follows the original floor lighting")
 	setup_lights([])
 	check(visible_count()==5,"no-lightshow map keeps stage ambience")
 	var unsupported: Array=[event_class.new(1,6,5,1),event_class.new(2,7,1,1)]

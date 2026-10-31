@@ -57,7 +57,7 @@ func run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate(); root.add_child(game)
 	while not game._startup_intro.finished: await frames(1)
 	bridge = game.get_node("SwitchAdapter"); browser = bridge.home_browser
-	check(bridge.recenter_direction == "auto" and bridge.motion.auto_tilt_enabled, "merged home starts with Auto tilt active")
+	check(bridge.recenter_direction == "forward" and not bridge.motion.auto_tilt_enabled, "home starts with Forward recentering")
 	var menu = game.menu
 	await frames()
 	check(browser.tabs.size() == 3 and browser.current_tab() == 0 and browser.toolbar.visible, "songs tab visible on entry")
@@ -289,7 +289,7 @@ func run() -> void:
 	check(root.gui_get_focus_owner() == menu.diff_menu, "A selects difficulty")
 	await tap(JOY_BUTTON_B); await frames()
 	check(game.gamestate == game.gamestate_playing, "A on difficulty starts selected song")
-	check(bridge.recenter_direction == "auto" and bridge.control_mode == "dynamic", "home tabs and X/Y shortcuts preserve gameplay control modes")
+	check(bridge.recenter_direction == "forward" and bridge.control_mode == "dynamic", "home tabs and X/Y shortcuts preserve gameplay control modes")
 	var playing_selection := selected(); await stick(JOY_AXIS_LEFT_X, 0.9)
 	check(selected() == playing_selection, "gameplay stick does not page songs")
 	await stick(JOY_AXIS_LEFT_X, 0)

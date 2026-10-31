@@ -111,10 +111,10 @@ func run() -> void:
   await axis_event(axis,0.0);spy.requests.clear()
  check(not InputMap.has_action("switch_pose_source") and not InputMap.has_action("switch_left_sheath"),"obsolete X comparison and sheath actions removed")
  var score=root.get_node("Scoreboard");var points: float=score.points
- check(bridge.recenter_direction=="auto","startup defaults to Auto tilt")
+ check(bridge.recenter_direction=="forward","startup defaults to Forward")
  bridge.position_origin=Vector2(0.5,0.3);spy.requests.clear()
  await tap(JOY_BUTTON_Y)
- check(bridge.position_origin==Vector2.ZERO and bridge.recenter_direction=="auto" and spy.requests.is_empty(),"X centers position without changing controller neutral")
+ check(bridge.position_origin==Vector2.ZERO and bridge.recenter_direction=="forward" and spy.requests.is_empty(),"X centers position without changing controller neutral")
  for mode in ["diagonal","up","forward","down","auto"]:
   bridge.recenter_direction=mode
   for saber in [game.left_saber,game.right_saber]:

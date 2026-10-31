@@ -255,7 +255,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         lock.lock(); let stillCurrent = activeSession == id
         if stillCurrent { latest = (packet,packet.body_space?.aspect ?? aspect,now) }
         lock.unlock()
-        if stillCurrent { onPacket?(packet) }
+        if stillCurrent { onPacket?(tracking.gamePacket(from:packet,now:now)) }
         if stillCurrent && diagnostics {
             report(observation: observation, acceptedBody: acceptedBody, handObservation: handObservation,
                    acceptedHand: acceptedHand, head: headFrame, packet: packet, now: now)
