@@ -9,6 +9,9 @@ const FOREARM := 0.33
 const NEUTRAL_ELEVATION := -0.6107259643892086 # atan2(-.35, .50)
 const MAX_ELBOW_RETRACTION := 0.035
 const ELBOW_RATE := 12.0
+const REST_HAND_HALF_SPAN := 0.3
+const REST_HAND_HEIGHT := 1.05
+const REST_HAND_DEPTH := 0.05
 # Reject numerical jitter without using synthetic grip/blade translation.
 # 0.02 rad/s (1.15 deg/s) is below the pre-existing blade-speed cut gate;
 # this is only an input-motion guard, not real user-intent classification.
@@ -30,7 +33,7 @@ func sample(side: String, orientation: Basis, revision: int, ready: bool,
 	var old: Dictionary = _states.get(side, {})
 	var discontinuity: bool = old.is_empty() or old.get("revision") != revision or old.get("mode") != mode or old.get("elbow") != elbow_compensation or delta > 0.1
 	var sign_x: float = -1.0 if side == "left" else 1.0
-	var shoulder := Vector3(sign_x * 0.3, 1.4, 0.55)
+	var shoulder := Vector3(sign_x * REST_HAND_HALF_SPAN, 1.4, 0.55)
 	var axis := orientation.y.normalized()
 	# Smooth, globally bounded component mapping. No angle wrapping, pole
 	# singularity, or arbitrary wrist-twist-to-position coupling. Large motions
@@ -44,7 +47,7 @@ func sample(side: String, orientation: Basis, revision: int, ready: bool,
 	if not discontinuity:
 		retraction = lerpf(float(old.get("retraction", target_retraction)), target_retraction, 1.0 - exp(-ELBOW_RATE * delta))
 	var reach: float = NEUTRAL_REACH - retraction
-	var hand: Vector3 = shoulder + direction * reach if mode == "shoulder" else Vector3(sign_x * 0.3, 1.05, 0.05)
+	var hand: Vector3 = shoulder + direction * reach if mode == "shoulder" else Vector3(sign_x * REST_HAND_HALF_SPAN, REST_HAND_HEIGHT, REST_HAND_DEPTH)
 	# Two-link elbow is a conservative inferred bend, never an independently
 	# measured joint. Fixed link lengths and bounded reach guarantee valid IK.
 	var arm := hand - shoulder

@@ -18,6 +18,20 @@ class FixtureMotion:
 	func request_rumble(_side: String,_intensity: float,_duration: float) -> bool: return false
 	func is_rumbling(_side: String) -> bool: return false
 	func take_performance_status() -> Dictionary: return {}
+class FixtureReceiver:
+	extends RefCounted
+	var phase := "waiting"
+	var frames: Array[Dictionary] = []
+	var sequence := 0
+	func status() -> Dictionary: return {"state":phase,"error":""}
+	func take_latest() -> Dictionary:
+		return {} if frames.is_empty() else {"frame":frames.pop_front(),"received":Time.get_ticks_msec(),"transit_ms":0}
+	func offer_left(x: float) -> void:
+		sequence += 1
+		frames.append({"version":3,"mode":"position","session":"camera-fixture","sequence":sequence,
+			"state_time":sequence,"sent_at":Time.get_ticks_usec()/1000000.0,
+			"left":{"position":[x,0.55],"age_ms":0,"eligible":true,"continuity":"left"}})
+	func stop() -> void: phase = "stopped"
 class OrderProbe:
 	extends Node
 	var bridge: Node
@@ -167,7 +181,13 @@ func run() -> void:
 			"control_mode_change":
 				game.gamestate=game.gamestate_paused;score.paused=true
 				await frames(2)
-				bridge._select_control_mode("dynamic" if bridge.control_mode=="shoulder" else "shoulder")
+				var old_receiver=bridge.saber_cam_receiver
+				var source:=FixtureReceiver.new();bridge.saber_cam_receiver=source
+				source.phase="connected";bridge._physics_process(1.0/60.0)
+				check(bridge.control_mode=="camera" and not game.left_controller.get_meta("switch_pose_valid"),"camera connection changes positioning and clears the old sweep")
+				source.phase="waiting";bridge._physics_process(1.0/60.0)
+				check(bridge.control_mode=="dynamic" and not game.left_controller.get_meta("switch_pose_valid"),"camera disconnect restores Dynamic and clears the old sweep")
+				bridge.saber_cam_receiver=old_receiver
 				game.gamestate=game.gamestate_playing;score.paused=false
 			"playing_y_change":
 				game.gamestate=game.gamestate_playing;score.paused=false
@@ -175,9 +195,9 @@ func run() -> void:
 				var old_pose: Basis=motion.poses.left
 				var button:=InputEventJoypadButton.new();button.button_index=JOY_BUTTON_X;button.pressed=true
 				Input.parse_input_event(button);Input.flush_buffered_events()
-				check(bridge.control_mode!=old_mode,"real Y switches while song is active")
-				check(motion.poses.left==old_pose,"mode switch preserves user's neutral orientation")
-				check(not game.left_controller.get_meta("switch_pose_valid"),"real Y immediately closes cut eligibility")
+				check(bridge.control_mode==old_mode,"Y does not change automatic mode while song is active")
+				check(motion.poses.left==old_pose,"Y preserves the user's neutral orientation")
+				check(game.left_controller.get_meta("switch_pose_valid"),"Y does not interrupt a valid controller")
 				var released:=InputEventJoypadButton.new();released.button_index=JOY_BUTTON_X;released.pressed=false;Input.parse_input_event(released);Input.flush_buffered_events()
 			"elbow_change": bridge.virtual_elbow_compensation=false;motion.poses.left=Basis.IDENTITY
 			"disconnect_reconnect":
@@ -232,6 +252,37 @@ func run() -> void:
 		if not roll_cube.mi.visible: break
 	check(not roll_cube.mi.visible,"pure roll still permits actual original blade collision")
 	clear_cube(roll_cube)
+	# A real cube can also be cut by camera-only wrist translation with a still IMU.
+	var source:=FixtureReceiver.new();source.phase="connected";bridge.saber_cam_receiver=source
+	motion.poses.left=Basis.IDENTITY;motion.revisions.left+=1
+	source.offer_left(0.75);await frames(6)
+	var camera_cube=make_cube(1,1,0)
+	camera_cube.position=game.left_saber.global_position+game.left_saber.global_basis.y*.8+Vector3(0.55,0,0)
+	score.restart();await frames(2)
+	for step in range(1,21):
+		source.offer_left(0.75-float(step)*0.025)
+		await frames(1)
+		if not camera_cube.mi.visible: break
+	check(not camera_cube.mi.visible and score.points>0,"camera wrist translation with a still IMU cuts an original cube")
+	check(game.left_controller.get_meta("switch_virtual_arm",false),"camera proxy remains excluded from measured arm-travel scoring")
+	clear_cube(camera_cube)
+	# In camera mode, the player's forward translation may also carry a still blade through a cube.
+	source.offer_left(0.5);await frames(6)
+	var depth_cube=make_cube(1,1,0)
+	depth_cube.position=game.left_saber.global_position+game.left_saber.global_basis.y*.8+Vector3(0,0,-1.1)
+	score.restart();await frames(3)
+	var still_hand: Vector3=game.left_controller.position
+	Input.action_press("switch_move_forward")
+	for tick in 90:
+		source.offer_left(0.5)
+		await frames(1)
+		if not depth_cube.mi.visible: break
+	Input.action_release("switch_move_forward")
+	check(not depth_cube.mi.visible and score.points>0 and game.left_controller.position.is_equal_approx(still_hand) and motion.poses.left==Basis.IDENTITY,"connected D-pad translation can carry a stationary blade through a cube")
+	check(load("res://switch_adapter/virtual_arm_score_guard.gd").travel_distance_factor(game.left_controller)==0.0,"D-pad translation is not counted as measured arm travel")
+	clear_cube(depth_cube)
+	bridge._center_game_position()
+	source.phase="waiting";await frames(3);bridge.saber_cam_receiver=null
 	# Explicit score boundary check through the unchanged original cube cut path.
 	var score_cube=make_cube(1,1,0)
 	score.restart()
@@ -239,6 +290,37 @@ func run() -> void:
 	score_cube.cut(0,Vector3.DOWN,Plane(Vector3.RIGHT,score_cube.position.x),game.left_controller)
 	check(score.points==150,"synthetic 100 m movement AABB cannot raise perfect base cut above 150")
 	clear_cube(score_cube)
+	# Exercise the real scoring events and preserve the upstream floating feedback.
+	var awards: Array[String]=[]
+	score.points_awarded.connect(func(_position: Vector3, amount: String) -> void: awards.append(amount))
+	bridge.feedback_until_msec=0; bridge.feedback.hide(); bridge.flash.color.a=0.0
+	var points_before: int=score.points
+	var off_direction_cube=make_cube(1,1,0)
+	off_direction_cube.is_dot=false; off_direction_cube.rotation=Vector3.ZERO
+	off_direction_cube.cut(0,Vector3.UP,Plane(Vector3.RIGHT,off_direction_cube.position.x),game.left_controller)
+	var point_label_index: int=posmod(game.points_label_driver.current_point_label-1,4)
+	check(score.points>points_before and not awards.is_empty() and awards.back()!="x" and game.points_label_driver.points_label[point_label_index].text_mesh.text==awards.back(),"correct cut keeps the original floating score")
+	check(bridge.feedback_until_msec==0 and not bridge.feedback.visible and bridge.flash.color.a==0.0,"correct cut adds no banner or full-screen flash")
+	clear_cube(off_direction_cube)
+	var wrong_notes_before: float=score.wrong_notes
+	var awards_before: int=awards.size()
+	var missed_cube=make_cube(1,1,0)
+	missed_cube.on_miss()
+	check(is_equal_approx(score.wrong_notes,wrong_notes_before+1.0) and awards.size()==awards_before and bridge.feedback_until_msec==0 and bridge.flash.color.a==0.0,"miss keeps original scoring without an extra banner or flash")
+	clear_cube(missed_cube)
+	var wrong_cube=make_cube(1,1,0)
+	wrong_cube.cut(1,Vector3.DOWN,Plane(Vector3.RIGHT,wrong_cube.position.x),game.right_controller)
+	point_label_index=posmod(game.points_label_driver.current_point_label-1,4)
+	check(awards.size()==awards_before+1 and awards.back()=="x" and game.points_label_driver.points_label[point_label_index].text_mesh.text=="x" and bridge.feedback_until_msec==0,"wrong color keeps the original floating x without a new banner")
+	clear_cube(wrong_cube)
+	var bomb=load("res://game/Bomb/Bomb.tscn").instantiate()
+	game.track.add_child(bomb)
+	bomb.cut(0,Vector3.DOWN,Plane(Vector3.RIGHT,0),game.left_controller)
+	check(awards.size()==awards_before+2 and awards.back()=="x" and bridge.feedback_until_msec==0,"bomb keeps the original x without a new banner")
+	var wall_area=Area3D.new(); game.track.add_child(wall_area); wall_area.add_to_group("wall")
+	game._on_PlayerHead_area_entered(wall_area)
+	check(game._in_wall and is_equal_approx(game.song_player.volume_db,-15.0) and bridge.feedback_until_msec==0,"wall keeps its original collision response without a new banner")
+	game._on_PlayerHead_area_exited(wall_area); wall_area.queue_free()
 	var result={"sweep_half_radians":sweep_half,"slot_mode":slot_mode,"dynamic_shoulder":dynamic,"checks":checks,"failures":failures,"slots":slot_results,"collision_signals":collision_signals,"fixture_scope":"real original scene, physics rays and cube scoring; synthetic orientation/revision source", "hardware_verified":false}
 	print("ARM_INTEGRATION_RESULT "+JSON.stringify(result))
 	FileAccess.open("user://arm-integration035.json",FileAccess.WRITE).store_string(JSON.stringify(result,"  "))

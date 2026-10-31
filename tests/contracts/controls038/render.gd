@@ -22,7 +22,5 @@ func run() -> void:
  game.show_MapSourceDialogs(false)
  await game.start_map(info,info.difficulty_beatmaps[0]);await frames(50);await shot("03-playing-no-hint")
  game._transition_game_state(game.gamestate_paused);await frames(3);await shot("04-paused-title-hint")
- bridge._select_control_mode("accel");await frames(3);await shot("05-paused-accel-status")
- bridge._select_control_mode("shoulder");await frames(3);await shot("06-paused-original")
  game._on_song_ended();await frames(200);await shot("07-result-title-no-hint")
  print("CONTROLS_RENDER_DONE");bridge.request_exit()

@@ -28,7 +28,7 @@ func target(mode: String,saber) -> Vector3:
 func basis_error(a: Basis,b: Basis) -> float:
 	return maxf((a.x-b.x).length(),maxf((a.y-b.y).length(),(a.z-b.z).length()))
 func reset_helpers(bridge) -> void:
-	bridge.virtual_arm.reset();bridge.shoulder_compensation.reset();bridge.accel_height_assist.reset()
+	bridge.virtual_arm.reset();bridge.shoulder_compensation.reset()
 	bridge.rotation_history.clear();bridge.ready_frames={"left":0,"right":0};bridge.revisions={"left":-1,"right":-1}
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
@@ -137,7 +137,7 @@ func check_common_final_poses(game,bridge) -> void:
 			for saber in [game.left_saber,game.right_saber]:
 				saber.rotation_degrees=saber.offset_rot+trim
 				saber.position=saber.offset_pos+Vector3(0.04,-0.03,0.06)
-			for control in ["shoulder","dynamic","accel"]:
+			for control in ["dynamic"]:
 				bridge.control_mode=control
 				for target_index in targets.size():
 					var target_pose: Basis=targets[target_index]

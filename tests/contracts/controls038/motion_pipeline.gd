@@ -152,11 +152,9 @@ func run() -> void:
 	producer.set_process(false); producer.set_physics_process(false)
 	observer.set_physics_process(false)
 	motion.set_process(false); motion.set_physics_process(false)
-	# All Y modes must preserve the orientation; their translations are assists.
-	for mode: String in ["shoulder","dynamic","accel"]:
-		bridge.control_mode = mode
-		bridge._physics_process(1.0/60.0)
-		check(distance(game.left_controller.basis,motion.get_pose("left"))<0.001,mode+" preserves the tracked rotation")
+	# The disconnected Dynamic path must preserve the tracked orientation.
+	bridge._physics_process(1.0/60.0)
+	check(bridge.control_mode == "dynamic" and distance(game.left_controller.basis,motion.get_pose("left"))<0.001,"Dynamic preserves the tracked rotation")
 	print("MOTION_PIPELINE_RESULT "+JSON.stringify({"checks":checks,"failures":failures,"rates":rates,"device_verified":false}))
 	bridge.request_exit()
 	quit(0 if failures.is_empty() else 1)

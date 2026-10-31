@@ -1,0 +1,7 @@
+APP_BUNDLE_ID = com.opensaber.SaberCamera
+APP_TEAM_ID =
+
+#include? "Local.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID)
+DEVELOPMENT_TEAM = $(APP_TEAM_ID)

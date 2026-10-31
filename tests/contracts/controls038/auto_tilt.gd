@@ -174,11 +174,11 @@ func run() -> void:
 		check(pitch_aligned(motion.get_auto_tilt_frame("left"),actual_left.transposed()*Vector3.UP),"real moving request replaces tilt immediately")
 		check(motion.side_status("right").revision==right_revision,"moving left request leaves right sweep intact")
 	motion.queue_free();await process_frame
-	# Real scene: Y position modes remain active, no old-tip cut across capture.
+	# Real scene: Auto tilt remains active in Dynamic mode, with no old-tip cut across capture.
 	var game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
 	while not game._startup_intro.finished:await process_frame
 	var bridge=game.get_node("SwitchAdapter");bridge.set_physics_process(false);bridge.set_process(false);bridge.previous_state=game.gamestate
-	check(bridge.recenter_direction=="auto" and bridge.motion.auto_tilt_enabled,"default Auto activates its revision and sweep handling before any X press")
+	check(bridge.recenter_direction=="forward" and not bridge.motion.auto_tilt_enabled,"default Forward does not enable Auto tilt")
 	var old_motion=bridge.motion;old_motion.set_process(false);old_motion.set_physics_process(false)
 	var render:=RenderMotion.new();bridge.add_child(render);bridge.motion=render;bridge.recenter_direction="auto"
 	var points: float=root.get_node("Scoreboard").points
@@ -187,8 +187,8 @@ func run() -> void:
 		for saber in [game.left_saber,game.right_saber]:
 			saber.set_saber(visual[1]);saber.saber_visual._show();saber.saber_visual._anim.advance(2.0)
 		await process_frame
-		for control in ["shoulder","dynamic","accel"]:
-			bridge.control_mode=control;bridge.virtual_arm.reset();bridge.shoulder_compensation.reset();bridge.accel_height_assist.reset();bridge.rotation_history.clear()
+		for control in ["dynamic"]:
+			bridge.control_mode=control;bridge.virtual_arm.reset();bridge.shoulder_compensation.reset();bridge.rotation_history.clear()
 			var grips: Dictionary={}
 			var travel := {"left":0.0,"right":0.0}
 			for i in range(30):
@@ -209,7 +209,7 @@ func run() -> void:
 					elif i%10>=3:check(controller.get_meta("switch_pose_valid") and controller.get_meta("switch_input_motion"),"continuous Auto movement remains eligible "+control)
 			for side in ["left","right"]:check(travel[side]>0.02,"Auto permits visible grip travel in every Y mode "+side+control)
 	check(root.get_node("Scoreboard").points==points,"automatic frame captures never grant points")
-	check(bridge.RECENTER_DIRECTIONS==["auto","diagonal","up","forward","down"],"Auto first in X cycle")
+	check(InputMap.has_action("switch_recenter_direction") and InputMap.has_action("switch_center_position"),"Y angle selection and X position centering have separate actions")
 	render.states.left="held"
 	check(bridge._recenter_direction_name().contains("waiting"),"provisional held tilt is not presented as completed calibration")
 	render.states.left="ready"
@@ -287,7 +287,7 @@ func check_actual_controls(game,bridge) -> void:
 	game.left_controller.configure_switch_haptics(motion,"left");game.right_controller.configure_switch_haptics(motion,"right")
 	await game.start_map(game.menu._all_songs[0],game.menu._all_songs[0].difficulty_beatmaps[0])
 	game._transition_game_state(game.gamestate_paused);bridge.previous_state=game.gamestate
-	# Physical X through the input map, native history adapter and actual scene.
+	# L/R use Auto tilt; physical X centers the player without changing either neutral.
 	var angle:=acos(0.8)
 	var fixtures: Array=[
 		[Vector3(0,0.8,-0.6),Basis(Vector3.RIGHT,angle)],
@@ -301,13 +301,16 @@ func check_actual_controls(game,bridge) -> void:
 	for fixture in fixtures:
 		var up: Vector3=fixture[0]
 		var expected: Basis=fixture[1]
-		feed(motion,up);bridge.recenter_direction="down"
+		feed(motion,up);bridge.recenter_direction="auto"
+		await tap(JOY_BUTTON_LEFT_SHOULDER);await tap(JOY_BUTTON_RIGHT_SHOULDER)
+		var left_revision: int=motion.side_status("left").revision
+		var right_revision: int=motion.side_status("right").revision
 		await tap(JOY_BUTTON_Y) # Physical Nintendo X.
-		check(bridge.recenter_direction=="auto","physical X enters Auto with live native-history data")
+		check(bridge.recenter_direction=="auto" and motion.side_status("left").revision==left_revision and motion.side_status("right").revision==right_revision,"physical X keeps both controller references")
 		bridge._physics_process(1.0/60.0)
 		for saber in [game.left_saber,game.right_saber]:
 			var blade: Vector3=(saber.saber_visual.tip.global_position-saber.saber_visual.get_node("Hilt_Mesh").global_position).normalized()
-			check(blade.distance_to((fixture[1] as Basis).y)<0.00001,"X centers visible blade without folding backward pitch forward")
+			check(blade.distance_to((fixture[1] as Basis).y)<0.00001,"position center preserves the Auto blade direction")
 		feed(motion,up,1.0,Vector3.RIGHT*(0.1/TAU));bridge._physics_process(1.0/60.0)
 		for saber in [game.left_saber,game.right_saber]:
 			var blade: Vector3=(saber.saber_visual.tip.global_position-saber.saber_visual.get_node("Hilt_Mesh").global_position).normalized()
@@ -338,45 +341,27 @@ func check_actual_controls(game,bridge) -> void:
 		await tap(JOY_BUTTON_LEFT_SHOULDER);bridge._physics_process(1.0/60.0)
 		blade=(game.left_saber.saber_visual.tip.global_position-game.left_saber.saber_visual.get_node("Hilt_Mesh").global_position).normalized()
 		check(blade.distance_to(Vector3(0,0.8,-0.6))<0.00001,"repeated L clears horizontal motion without losing elevation")
-	# Position modes should match the original path for the same final pose.
-	# Y changes neither the captured tilt nor the sensor neutral.
+	# During play Y changes neither the position mode nor the angle neutral.
+	game.gamestate=game.gamestate_playing;bridge.previous_state=game.gamestate
 	feed(motion,Vector3.BACK);motion.request_recenter()
 	bridge.control_mode="dynamic"
 	var poses: Dictionary={}
 	var neutral: Dictionary={}
 	for side in ["left","right"]:poses[side]=motion.get_auto_tilt_frame(side);neutral[side]=motion.side_status(side).neutral_revision
-	var grips: Dictionary={}
+	bridge._physics_process(1.0/60.0)
+	var grip: Vector3=game.left_saber.saber_visual.get_node("Hilt_Mesh").global_position
+	var tip: Vector3=game.left_saber.saber_visual.tip.global_position
+	await tap(JOY_BUTTON_X) # Physical Nintendo Y.
+	bridge._physics_process(1.0/60.0)
+	check(bridge.control_mode=="dynamic","Y does not select a position mode inside Auto")
+	for side in ["left","right"]:
+		check(error(motion.get_auto_tilt_frame(side),poses[side])<0.00001 and motion.side_status(side).neutral_revision==neutral[side],"playing Y retains tilt and neutral")
 	var reference:=RenderMotion.new();bridge.add_child(reference)
-	for control in ["accel","shoulder","dynamic"]:
-		await tap(JOY_BUTTON_X) # Physical Nintendo Y.
-		check(bridge.control_mode==control,"Y selects requested position mode inside Auto")
-		bridge._physics_process(1.0/60.0)
-		grips[control]=game.left_saber.saber_visual.get_node("Hilt_Mesh").global_position
-		for side in ["left","right"]:
-			check(error(motion.get_auto_tilt_frame(side),poses[side])<0.00001 and motion.side_status(side).neutral_revision==neutral[side],"Y retains tilt and neutral")
-			var controller=game.left_controller if side=="left" else game.right_controller
-			check(not controller.get_meta("switch_pose_valid"),"Y clears sweep before new position mode")
-		var tip: Vector3=game.left_saber.saber_visual.tip.global_position
-		for side in ["left","right"]:
-			reference.poses[side]=motion.get_auto_tilt_frame(side)*motion.get_pose(side)
-			reference.revisions[side]=motion.side_status(side).revision
-		bridge.motion=reference;bridge.recenter_direction="up";bridge._physics_process(1.0/60.0)
-		check(game.left_saber.saber_visual.get_node("Hilt_Mesh").global_position.distance_to(grips[control])<0.00001 and game.left_saber.saber_visual.tip.global_position.distance_to(tip)<0.00001,"Auto and original Y path agree at the same final pose "+control)
-		bridge.motion=motion;bridge.recenter_direction="auto"
-	check(grips.dynamic.y<grips.shoulder.y-0.01,"Auto Dynamic applies shoulder height rather than fixing grip")
-	check(grips.accel.distance_to(grips.shoulder)<0.00001,"Auto Accel starts at original shoulder path before acceleration reference")
-	await tap(JOY_BUTTON_X);check(bridge.control_mode=="accel","Y returns to acceleration mode")
-	for i in 18:
-		await create_timer(0.02).timeout;feed(motion,Vector3.BACK);bridge._physics_process(0.02)
-	check(bridge.accel_status.left=="ready" and bridge.accel_status.right=="ready","Auto allows acceleration reference acquisition")
-	var start: Vector3=game.left_saber.saber_visual.get_node("Hilt_Mesh").global_position
-	var peak:=0.0
-	for i in 10:
-		await create_timer(0.02).timeout;feed(motion,Vector3.BACK,1.2);bridge._physics_process(0.02)
-		peak=maxf(peak,game.left_saber.saber_visual.get_node("Hilt_Mesh").global_position.y-start.y)
-		check(not game.left_controller.get_meta("switch_input_motion"),"Auto acceleration-only travel cannot open a cut gate")
-	check(peak>0.005 and peak<=0.08001,"Auto Accel moves actual visible grip with bounded input")
-	for side in ["left","right"]:check(error(motion.get_auto_tilt_frame(side),poses[side])<0.00001,"acceleration assist never recaptures tilt")
+	for side in ["left","right"]:
+		reference.poses[side]=motion.get_auto_tilt_frame(side)*motion.get_pose(side)
+		reference.revisions[side]=motion.side_status(side).revision
+	bridge.motion=reference;bridge.recenter_direction="up";bridge._physics_process(1.0/60.0)
+	check(game.left_saber.saber_visual.get_node("Hilt_Mesh").global_position.distance_to(grip)<0.00001 and game.left_saber.saber_visual.tip.global_position.distance_to(tip)<0.00001,"Auto and the direct Dynamic path agree at the same final pose")
 	bridge.motion=render;motion.queue_free();reference.queue_free()
 
 func check_reacquisition(expired: bool) -> void:

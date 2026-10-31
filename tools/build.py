@@ -112,7 +112,7 @@ def test_installer(godot, tmp, out, dry=False):
         log_path=out/"safe_song_install.log"
         with log_path.open("w") as log:
             result=subprocess.run(command,env=godot_env(tmp/"installer-home"),stdout=log,stderr=subprocess.STDOUT,text=True,timeout=300)
-        if result.returncode:raise SystemExit("Failed safe_song_install; inspect build/intermediate/current/test-logs")
+        if result.returncode:raise SystemExit("Failed safe_song_install; inspect "+str(out))
         verify_test_result("safe_song_install",log_path.read_text())
         print("PASSED safe_song_install (host only)")
 
@@ -125,7 +125,7 @@ def main():
     p=sub.add_parser("export");p.add_argument("--project",type=Path,default=current/"project");p.add_argument("--output",type=Path,default=current/"game.pck");p.add_argument("--godot");p.add_argument("--dry-run",action="store_true")
     p=sub.add_parser("repack");p.add_argument("--base-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",required=True,help="NRO display version, nonempty UTF-8 under 16 bytes");p.add_argument("--release",action="store_true",help="require committed, clean release inputs")
     p=sub.add_parser("assemble");p.add_argument("--program-nro",type=Path,required=True);p.add_argument("--pck",type=Path,required=True);p.add_argument("--output",type=Path,required=True);p.add_argument("--version",required=True,help="NRO display version, nonempty UTF-8 under 16 bytes");p.add_argument("--release",action="store_true",help="require committed, clean release inputs")
-    p=sub.add_parser("test");p.add_argument("--pck",type=Path,required=True);p.add_argument("--godot");p.add_argument("--dry-run",action="store_true")
+    p=sub.add_parser("test");p.add_argument("--pck",type=Path,required=True);p.add_argument("--godot");p.add_argument("--log-dir",type=Path,help="new isolated directory inside build/intermediate/current");p.add_argument("--dry-run",action="store_true")
     p=sub.add_parser("inspect");p.add_argument("nro",type=Path)
     args=ap.parse_args()
     if args.cmd=="compose":
@@ -194,7 +194,13 @@ def main():
         print(json.dumps({"nro_sha256":v.sha256(raw),"program_sha256":v.sha256(p["program"]),"pck_sha256":v.sha256(p["pck"]),"metadata":v.metadata(p["assets"]["nacp"]),"icon_sha256":v.sha256(p["assets"]["icon"]),"hardware_verified":False},indent=2))
     elif args.cmd=="test":
         godot=godot_path(args.godot);pck=args.pck.resolve();v.verify_pck(v.read_bounded(pck))
-        out=ROOT/"build/intermediate/current/test-logs";out.mkdir(parents=True,exist_ok=True)
+        if args.log_dir is not None:
+            sys.path.insert(0,str(ROOT/"native"))
+            from workspace import require_current
+            out=require_current(args.log_dir,"test log directory")
+            v.require(not out.exists(),"Choose a new isolated test log directory")
+        else: out=ROOT/"build/intermediate/current/test-logs"
+        out.mkdir(parents=True,exist_ok=True)
         tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("motion_history",[]),("center_walls",[]),("presentation_controls",[]),("recenter_frames",[]),("auto_tilt",[]),("home_browser",[]),("menu_navigation",[]),("recent_played",[]),("song_preview",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[]),("stage_colors",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
@@ -204,7 +210,7 @@ def main():
                 if args.dry_run:run(command,dry=True);continue
                 result=subprocess.run(command,env=env,capture_output=True,text=True,timeout=180)
                 (out/(name+".log")).write_text(result.stdout+result.stderr)
-                if result.returncode:raise SystemExit("Failed "+name+"; inspect build/intermediate/current/test-logs")
+                if result.returncode:raise SystemExit("Failed "+name+"; inspect "+str(out))
                 verify_test_result(name,result.stdout+result.stderr)
                 print("PASSED",name,"(host only)")
             test_installer(godot,Path(tmp),out,args.dry_run)

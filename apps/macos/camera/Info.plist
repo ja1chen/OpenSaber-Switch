@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>org.opensaber.camera.dev</string>
+<key>CFBundleName</key><string>OpenSaber Camera</string>
+<key>CFBundleExecutable</key><string>OpenSaberCamera</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>NSCameraUsageDescription</key><string>OpenSaber uses the camera to estimate hand and head positions for local game control.</string>
+</dict></plist>

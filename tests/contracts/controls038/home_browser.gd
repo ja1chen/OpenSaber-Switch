@@ -32,6 +32,11 @@ func fixture_snapshot(right_ready: bool = true) -> Dictionary:
 func check(ok: bool, label: String) -> void:
 	checks += 1
 	if not ok: failures.append(label); push_error(label)
+func visible_tracking_warning() -> bool:
+	for node in bridge.layer.find_children("*", "Label", true, false):
+		if node.is_visible_in_tree() and node.text.begins_with("Waiting for controller tracking"):
+			return true
+	return false
 func frames(n: int = 3) -> void:
 	for i in n: await process_frame; await physics_frame
 func button(index: int, pressed: bool) -> void:
@@ -57,15 +62,34 @@ func run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate(); root.add_child(game)
 	while not game._startup_intro.finished: await frames(1)
 	bridge = game.get_node("SwitchAdapter"); browser = bridge.home_browser
-	check(bridge.recenter_direction == "auto" and bridge.motion.auto_tilt_enabled, "merged home starts with Auto tilt active")
+	check(bridge.recenter_direction == "forward" and not bridge.motion.auto_tilt_enabled, "home starts with Forward recentering")
 	var menu = game.menu
 	await frames()
 	check(browser.tabs.size() == 3 and browser.current_tab() == 0 and browser.toolbar.visible, "songs tab visible on entry")
-	check(not menu.get_node("Play_Button").visible and not bridge.upload_button.visible and not menu.get_node("Exit_Button").visible, "play upload exit hidden")
-	check(menu.get_node("LoadPlaylists_Button").text.contains("X") and menu.delete_button.text.contains("Y") and browser.cancel_hint.text == "Cancel", "refresh delete and confirm hints visible")
+	check(menu.get_node("Play_Button").is_visible_in_tree() and not bridge.upload_button.visible and not menu.get_node("Exit_Button").visible, "play is visible while upload and exit remain hidden")
+	check(menu.get_node("LoadPlaylists_Button").text == "Refresh" and menu.delete_button.text == "Delete" and browser.cancel_hint.text == "Cancel", "refresh and delete do not advertise shortcuts")
+	var sort_rect: Rect2 = menu.playlist_selector.get_global_rect()
+	var sort_key_rect: Rect2 = browser.sort_shortcut.get_global_rect()
+	var songs_rect: Rect2 = menu.songs_menu.get_global_rect()
+	var search_rect: Rect2 = menu.get_node("Search_Button").get_global_rect()
+	check(browser.sort_shortcut.text == "-" and browser.sort_shortcut.is_visible_in_tree() and browser.sort_shortcut.get_theme_stylebox("normal") is StyleBoxEmpty, "minus shortcut has no separate border")
+	check(absf(sort_rect.end.x-songs_rect.end.x)<1.0 and absf(sort_key_rect.end.x-sort_rect.position.x)<1.0 and search_rect.end.x+20.0 < sort_key_rect.position.x, "minus sits close to the right-aligned sort selector")
+	var selector_font: Font = menu.playlist_selector.get_theme_font("font")
+	var selector_font_size: int = menu.playlist_selector.get_theme_font_size("font_size")
+	var selector_scale: float = menu.playlist_selector.get_global_transform().get_scale().x
+	for i in menu.playlist_selector.item_count:
+		var label_width: float = selector_font.get_string_size(menu.playlist_selector.get_item_text(i),HORIZONTAL_ALIGNMENT_LEFT,-1,selector_font_size).x*selector_scale
+		check(label_width+30.0 <= sort_rect.size.x, "sorting option fits without clipping: "+menu.playlist_selector.get_item_text(i))
+	for name: String in ["LoadPlaylists_Button","Play_Button","Delete_Button"]:
+		var button_rect: Rect2 = menu.get_node(name).get_global_rect()
+		check(songs_rect.position.x <= button_rect.position.x and button_rect.end.x <= songs_rect.end.x+1.0, "home action fits beneath the song list: "+name)
+	var refresh_rect: Rect2 = menu.get_node("LoadPlaylists_Button").get_global_rect()
+	var play_rect: Rect2 = menu.get_node("Play_Button").get_global_rect()
+	var delete_rect: Rect2 = menu.delete_button.get_global_rect()
+	check(delete_rect.position.x-refresh_rect.end.x >= 8.0 and play_rect.position.x-delete_rect.end.x >= 8.0, "home actions are ordered Refresh, Delete, Play with gaps")
 	check(browser.tab_key_left.text == "L" and browser.tab_key_right.text == "R", "shoulder keys flank tabs")
 	check(browser.footer.is_visible_in_tree() and browser.stick_icon.is_visible_in_tree() and browser.stick_hint.is_visible_in_tree() and browser.vertical_icon.is_visible_in_tree() and browser.horizontal_icon.is_visible_in_tree() and browser.accept_icon.is_visible_in_tree() and browser.cancel_icon.is_visible_in_tree(), "shared footer displays stick, arrow and A/B icons")
-	check(browser.version_label.get_global_rect().position.x < 40 and browser.version_label.text == menu.get_node("version").text, "version is at bottom left")
+	check(browser.version_label.get_global_rect().position.x < 40 and browser.version_label.text == "OpenSaber Motion", "project name is at bottom left")
 	check(browser.stick_icon.get_global_rect().position.x >= 900 and browser.cancel_hint.get_global_rect().end.x <= 1240, "controller hints stay outside the central stage")
 	var has_footer_panel := false
 	for child in browser.footer.get_children():
@@ -84,6 +108,20 @@ func run() -> void:
 			var font: Font = label.get_theme_font("font")
 			check(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= label.size.x, "footer label is not clipped: " + label.text)
 			check(label.text.to_ascii_buffer().get_string_from_ascii() == label.text, "footer label uses portable ASCII")
+	var sort_start: int = menu.playlist_selector.selected
+	var sort_count: int = menu.playlist_selector.item_count
+	var sort_events: Array[int] = []
+	menu.playlist_selector.item_selected.connect(func(index: int) -> void: sort_events.append(index))
+	var sort_focus := root.gui_get_focus_owner()
+	var diagnostic_before_sort: bool = bridge.diagnostic
+	await button(JOY_BUTTON_BACK,true)
+	var first_sort := posmod(sort_start+1,sort_count)
+	check(menu.playlist_selector.selected == first_sort and sort_events == [first_sort] and root.gui_get_focus_owner() == sort_focus, "minus advances sorting without moving focus")
+	await button(JOY_BUTTON_BACK,true)
+	check(menu.playlist_selector.selected == first_sort and sort_events.size() == 1, "holding minus does not repeat sorting")
+	await button(JOY_BUTTON_BACK,false)
+	for i in range(1,sort_count): await tap(JOY_BUTTON_BACK)
+	check(menu.playlist_selector.selected == sort_start and sort_events.size() == sort_count and bridge.diagnostic == diagnostic_before_sort, "minus cycles through all sorting choices and wraps on Songs")
 	var fake := FakeMotion.new()
 	fake._motion_state.npads = [{"style":"Handheld","connected":true}]
 	check(not bridge._can_start_motion(fake) and bridge.feedback.visible and bridge.feedback.z_index > 100 and bridge.feedback.text.contains("Detach"), "handheld blocks start and shows unobscured warning")
@@ -110,7 +148,8 @@ func run() -> void:
 	bridge.motion = fixture; game.gamestate = game.gamestate_playing; bridge.previous_state = game.gamestate_playing
 	bridge._process(0.016)
 	bridge._physics_process(0.016)
-	check(bridge.control_status.visible and bridge.control_status.text.contains("R"), "gameplay warns which hand is still waiting for tracking")
+	check(not visible_tracking_warning(), "gameplay does not display a tracking warning for an unready hand")
+	check(not bridge.feedback.visible and bridge.feedback_until_msec==0, "a menu connection warning does not linger into gameplay")
 	check(not game.right_controller.get_meta("switch_pose_valid",true), "an untracked hand cannot produce a valid cut")
 	bridge.motion = original_motion; game.gamestate = original_state; bridge.previous_state = original_previous_state
 	var start_diagnostic := FileAccess.get_file_as_string("user://OpenSaber/Diagnostics/start-latest.json")
@@ -142,9 +181,11 @@ func run() -> void:
 		var info = load("res://game/BeatmapInfo/MapInfo.gd").new_v2(metadata, source.filepath)
 		info.song_name = "Controller fixture %02d" % (i + 1); songs.append(info)
 	menu._set_cur_playlist(songs); await frames(30)
-	await tap(JOY_BUTTON_Y)
-	check(menu.songs_menu.item_count == original.size(), "physical X refreshes library")
-	menu._set_cur_playlist(songs); await frames(30)
+	await tap(JOY_BUTTON_Y); await tap(JOY_BUTTON_X)
+	check(menu.songs_menu.item_count == songs.size() and menu.delete_button.text == "Delete", "X and Y do not refresh or delete songs")
+	menu.get_node("LoadPlaylists_Button").grab_focus(); await tap(JOY_BUTTON_B)
+	check(menu.songs_menu.item_count == original.size(), "A on Refresh reloads the library")
+	menu._set_cur_playlist(songs); menu.songs_menu.grab_focus(); await frames(30)
 	var step: int = browser.page_size()
 	check(step >= 5 and step <= 12 and selected() == 0, "bounded page size and initial selection")
 	await stick(JOY_AXIS_LEFT_Y, 0.3); check(selected() == 0, "small stick deflection ignored")
@@ -166,10 +207,15 @@ func run() -> void:
 	await stick(JOY_AXIS_LEFT_X, 0); await stick(JOY_AXIS_LEFT_X, 0.9)
 	check(root.gui_get_focus_owner() == menu.get_node("LoadPlaylists_Button"), "left stick reaches refresh")
 	await stick(JOY_AXIS_LEFT_X, 0); await stick(JOY_AXIS_LEFT_X, 0.9)
+	check(root.gui_get_focus_owner() == menu.get_node("Play_Button"), "left stick reaches Play")
+	await stick(JOY_AXIS_LEFT_X, 0); await stick(JOY_AXIS_LEFT_X, 0.9)
 	check(root.gui_get_focus_owner() == menu.songs_menu, "left stick skips disabled delete and returns to songs")
 	await stick(JOY_AXIS_LEFT_X, 0); menu.get_node("Search_Button").grab_focus(); await frames()
 	await tap(JOY_BUTTON_B); check(game.highscore_keyboard.visible, "A opens focused search")
 	var keyboard_focus := root.gui_get_focus_owner()
+	var keyboard_sort: int = menu.playlist_selector.selected
+	await tap(JOY_BUTTON_BACK)
+	check(menu.playlist_selector.selected == keyboard_sort and bridge.diagnostic == diagnostic_before_sort, "minus does not switch sorting or diagnostics while the keyboard is open")
 	await stick(JOY_AXIS_LEFT_X, 0.9)
 	check(root.gui_get_focus_owner() != keyboard_focus, "left stick navigates the search keyboard")
 	await stick(JOY_AXIS_LEFT_X, 0)
@@ -255,14 +301,18 @@ func run() -> void:
 	menu._set_cur_playlist(songs); await frames(30)
 	menu.playlist_selector.grab_focus(); menu.playlist_selector.show_popup(); await frames(); var before := selected()
 	var popup_focus := root.gui_get_focus_owner()
+	var popup_sort: int = menu.playlist_selector.selected
+	await tap(JOY_BUTTON_BACK)
+	check(menu.playlist_selector.selected == popup_sort and menu.playlist_selector.get_popup().visible and bridge.diagnostic == diagnostic_before_sort, "sort popup keeps ownership of minus")
 	await stick(JOY_AXIS_LEFT_X, 0.9); check(selected() == before and root.gui_get_focus_owner() == popup_focus, "sort popup owns input and underlying focus")
 	menu.playlist_selector.get_popup().hide(); menu.songs_menu.grab_focus(); await frames(); await stick(JOY_AXIS_LEFT_X, 0.95)
 	check(selected() == before, "held stick after popup does not page")
 	await stick(JOY_AXIS_LEFT_X, 0); await stick(JOY_AXIS_LEFT_X, 0.9); check(selected() > before, "stick rearms after centering")
 	await stick(JOY_AXIS_LEFT_X, 0)
 	menu.delete_button.text = "Sure?"; var confirm_selection := selected()
-	await tap(JOY_BUTTON_RIGHT_SHOULDER); await stick(JOY_AXIS_LEFT_Y, 0.9); await tap(JOY_BUTTON_Y)
-	check(browser.current_tab() == 0 and selected() == confirm_selection and game.gamestate == game.gamestate_mapselection, "delete confirmation blocks refresh and tab changes")
+	var confirm_sort: int = menu.playlist_selector.selected
+	await tap(JOY_BUTTON_RIGHT_SHOULDER); await stick(JOY_AXIS_LEFT_Y, 0.9); await tap(JOY_BUTTON_Y); await tap(JOY_BUTTON_BACK)
+	check(browser.current_tab() == 0 and selected() == confirm_selection and menu.playlist_selector.selected == confirm_sort and game.gamestate == game.gamestate_mapselection, "delete confirmation keeps its existing input ownership")
 	bridge._cancel(); await stick(JOY_AXIS_LEFT_Y, 0)
 	var constants = root.get_node("Constants")
 	var fixture_path: String = constants.APPDATA_PATH + "Songs/controller-delete-fixture/"
@@ -275,21 +325,47 @@ func run() -> void:
 	check(not menu.delete_button.disabled, "local fixture may be deleted")
 	menu.get_node("LoadPlaylists_Button").grab_focus(); await frames()
 	await stick(JOY_AXIS_LEFT_X, 0.9)
-	check(root.gui_get_focus_owner() == menu.delete_button, "left stick reaches enabled delete")
+	check(root.gui_get_focus_owner() == menu.delete_button, "left stick reaches delete after refresh")
+	await stick(JOY_AXIS_LEFT_X, 0); await stick(JOY_AXIS_LEFT_X, 0.9)
+	check(root.gui_get_focus_owner() == menu.get_node("Play_Button"), "left stick reaches Play after delete")
+	await stick(JOY_AXIS_LEFT_X, 0); await stick(JOY_AXIS_LEFT_X, -0.9)
+	check(root.gui_get_focus_owner() == menu.delete_button, "left stick returns to enabled delete")
 	await stick(JOY_AXIS_LEFT_X, 0)
-	await tap(JOY_BUTTON_X); check(menu.delete_button.text == "Sure?" and FileAccess.file_exists(fixture_path + "Info.dat"), "first Y asks to confirm without deleting")
+	await tap(JOY_BUTTON_X); await tap(JOY_BUTTON_Y)
+	check(menu.delete_button.text == "Delete" and FileAccess.file_exists(fixture_path + "Info.dat"), "X and Y do not activate focused Delete")
+	await tap(JOY_BUTTON_B); check(menu.delete_button.text == "Sure?" and FileAccess.file_exists(fixture_path + "Info.dat"), "A asks to confirm deletion")
+	await tap(JOY_BUTTON_X)
+	check(menu.delete_button.text == "Sure?" and FileAccess.file_exists(fixture_path + "Info.dat"), "Y does not confirm deletion")
 	await tap(JOY_BUTTON_A); check(menu.delete_button.text != "Sure?" and FileAccess.file_exists(fixture_path + "Info.dat"), "B cancels delete")
-	await tap(JOY_BUTTON_X); await tap(JOY_BUTTON_X)
-	check(not FileAccess.file_exists(fixture_path + "Info.dat"), "second Y confirms deletion")
+	await tap(JOY_BUTTON_B); await tap(JOY_BUTTON_B)
+	check(not FileAccess.file_exists(fixture_path + "Info.dat"), "second A confirms deletion")
 	var empty = original.duplicate(); empty.clear(); menu._set_cur_playlist(empty); await frames()
 	await stick(JOY_AXIS_LEFT_Y, 0.9); await stick(JOY_AXIS_LEFT_Y, 0)
 	check(menu.songs_menu.item_count == 0 and game.gamestate == game.gamestate_mapselection, "empty list is safe")
 	menu._set_cur_playlist(original); await frames(30)
+	menu.get_node("Play_Button").grab_focus(); await frames(); await tap(JOY_BUTTON_B); await frames()
+	check(game.gamestate == game.gamestate_playing, "A on Play starts the selected song")
+	game._main_menu_button(); await frames(10)
+	check(menu.get_node("Play_Button").is_visible_in_tree(), "Play is still available after returning to Songs")
 	menu.songs_menu.grab_focus(); await tap(JOY_BUTTON_B)
 	check(root.gui_get_focus_owner() == menu.diff_menu, "A selects difficulty")
+	await stick(JOY_AXIS_LEFT_Y,0.9); await stick(JOY_AXIS_LEFT_Y,0)
+	check(menu.diff_menu.get_selected_items()[0] == 1, "a non-default difficulty can be chosen before Play")
+	var chosen_difficulty = menu._currently_selected_songlist_ref[menu.current_selected].difficulty_beatmaps[1]
+	await button(JOY_BUTTON_B,true)
+	check(root.gui_get_focus_owner() == menu.get_node("Play_Button") and game.gamestate == game.gamestate_mapselection, "confirming difficulty focuses Play without starting")
+	var play_style: StyleBoxFlat = menu.get_node("Play_Button").get_theme_stylebox("normal")
+	check(play_style.bg_color == Color("58dfd0"), "focused Play uses the active highlight")
+	await button(JOY_BUTTON_B,false)
+	check(root.gui_get_focus_owner() == menu.get_node("Play_Button") and game.gamestate == game.gamestate_mapselection, "releasing A after focus change does not start the song")
+	await shot("play-focused")
 	await tap(JOY_BUTTON_B); await frames()
-	check(game.gamestate == game.gamestate_playing, "A on difficulty starts selected song")
-	check(bridge.recenter_direction == "auto" and bridge.control_mode == "dynamic", "home tabs and X/Y shortcuts preserve gameplay control modes")
+	check(game.gamestate == game.gamestate_playing and load("res://game/Map.gd").current_difficulty == chosen_difficulty, "A on focused Play starts the chosen difficulty")
+	check(bridge.recenter_direction == "forward" and bridge.control_mode == "dynamic", "home controls preserve gameplay control modes")
+	var playing_sort: int = menu.playlist_selector.selected
+	var playing_diagnostic: bool = bridge.diagnostic
+	await tap(JOY_BUTTON_BACK)
+	check(bridge.diagnostic != playing_diagnostic and menu.playlist_selector.selected == playing_sort, "minus retains diagnostics in gameplay and does not change sorting")
 	var playing_selection := selected(); await stick(JOY_AXIS_LEFT_X, 0.9)
 	check(selected() == playing_selection, "gameplay stick does not page songs")
 	await stick(JOY_AXIS_LEFT_X, 0)

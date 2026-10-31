@@ -1,0 +1,3 @@
+// Copy this file to Local.xcconfig, then replace the values for your team.
+APP_BUNDLE_ID = com.opensaber.SaberCamera
+APP_TEAM_ID =

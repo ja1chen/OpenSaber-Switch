@@ -2,13 +2,13 @@
 
 [English](README.md) | [第三方声明 / Third-party notices](THIRD_PARTY_NOTICES.md)
 
-OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) 适配到 Nintendo Switch，提供电视界面和 Joy-Con 体感输入。游戏场景、谱面读取和基础评分来自固定上游。当前产品是 Switch NRO，独立 macOS 和 iOS 应用尚未实现。
+OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) 适配到 Nintendo Switch，提供电视界面和 Joy-Con 体感输入。游戏场景、谱面读取和基础评分来自固定上游。当前包含 Switch NRO、Mac 摄像头辅助入口和开发中的 iPhone 辅助应用 Saber Cam。
 
 ## 与原版的主要差异
 
 - 使用 Godot NX、OpenGL Compatibility 和 1280 × 720 电视布局，替代原版 OpenXR 交互路径。菜单支持手柄导航、曲库管理、最近游玩、在线搜索下载和设置。
-- 通过 `NXMotion` 读取 Joy-Con 六轴样本。L/R 分别立即归位；X 切换参考方向，Y 切换 Dynamic、Accel、Original 三种手臂模式。A 确认、B 取消；游戏暂停时独占底部操作说明。
-- 增加有界的实验性加速度短窗高度辅助和虚拟手臂位置。六轴数据不能证明真实三维手柄位置或挥臂距离，虚拟位移不作为真实挥臂距离计分。Auto 倾角使用当前有效加速度，允许运动中重复归位；运动加速度可能影响估计，重力不能确定水平航向。
+- 通过 `NXMotion` 读取 Joy-Con 六轴样本。L/R 分别立即归位手柄角度，默认 Forward（前方）；暂停时 Y 循环切换角度归位模式并立即归位双手，游戏中左侧方向键上下控制前后移动，X 回中位置。歌曲页通过 − 切换排序、右上角 + 开关 Saber Cam；连接后位置由摄像头控制，未连接时自动使用 Dynamic 虚拟手臂。A 确认、B 取消；暂停底部第一行显示 L/R 和 X 回中，第二行显示前后移动和 Y 当前角度模式。模式含义见[体感归位](docs/MOTION-CONTROLS.md)。
+- 六轴数据不能证明真实三维手柄位置或挥臂距离，虚拟位移不作为真实挥臂距离计分。Auto 倾角使用当前有效加速度，允许运动中重复归位；运动加速度可能影响估计，重力不能确定水平航向。
 - 支持完整 Noto Sans CJK SC 歌名、V4 元数据和索引谱面转换、部分 V3 灯光和舞台旋转、歌曲时序同步、中央墙隐藏及有边界的歌曲下载导入。具体格式与限制见 [V4 支持](docs/V4-SUPPORT.md)及其他[技术文档](docs/)。
 - 启动片头由音频时钟驱动，播放期间推迟封面加载；外部歌曲预览使用有界后台解码。内置三首原创歌曲，不随包分发第三方歌曲。
 
@@ -19,6 +19,7 @@ OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) �
 | 路径 | 用途 |
 | --- | --- |
 | `apps/switch/` | Switch 产品选择、源码映射、资源和 NRO/PCK 打包。 |
+| `apps/ios/SaberCam/` | iPhone 位置预览与 Switch 连接。 |
 | `extensions/` | 共享逻辑、Joy-Con 输入、Switch 服务、游戏模式和 Open Saber 集成。 |
 | `content/` | 原创歌曲、保留资源及适用声明。 |
 | `third_party/` | 固定提交的只读 Open Saber、Godot NX 和 Mesa Switch 子模块。 |
@@ -39,6 +40,18 @@ OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) �
 - **仅原生重建需要：**固定的 `Decryptu/godot` 源码提交 `1467fbb330a5085e09f7abdbe308d6dd0e117957`、经过校验的 `native/overlay/` 和 devkitPro 工具链。子模块 gitlink 和 `native/source-locks/godot-nx.json` 共同锁定源码及 overlay 身份。`native/Dockerfile` 通过 digest 固定 `devkitpro/devkita64` 镜像；`native/restore_engine.py` 需要 Python 3.12 或更高版本。Noise、CSG、FreeType、TextServerAdvanced 等所需模块见 `native/module-baseline.txt`。
 
 ## 构建与测试
+
+iPhone 辅助应用 Saber Cam 的签名信息放在 Git 忽略的 `apps/ios/SaberCam/Config/Local.xcconfig` 中；没有该文件时复制同目录的 `Local.xcconfig.example`。填写 `APP_BUNDLE_ID` 和 `APP_TEAM_ID` 后即可在 Xcode 中使用，命令行构建和连接说明见[摄像头输入](docs/CAMERA-TRACKING.md)。
+
+Saber Cam 从前置摄像头支持的格式中请求 60 FPS，优先使用能达到目标输出尺寸的格式；输出不超过 640 × 480，保持原始宽高比且不放大低清图像。头部识别和点位预览上限同为 60 FPS，实际采集和识别帧率须在真机测量。头部在手机后台只做一次自适应滤波，首点直接输出，之后保留历史状态逐点计算并立即发布；优先稳定视角，手部另用快速响应参数；不等待多帧凑齐，也不叠加视点追赶或限速。视觉位置不控制剑朝向，未启用深度采集。
+
+共享按钮下方的 **原始画面** 与 **跟踪点** 可独立开关，默认关闭，保留头、手三点预览；图像仅本地显示，不录制或传输。身体、手、脸独立更新，单次识别错误、转动手机或多人入镜不停止共享。目标自动选取，不需人点选；首次、重获、快速移动均不等待多帧候选确认。网络异常自动重连，后台暂停后返回前台自动恢复之前开启的共享。自动选取在遮挡和交叉时仍可能跟错人。全部保留/移除条件、理由与风险见[摄像头输入](docs/CAMERA-TRACKING.md#全部条件的处置理由与风险)。
+
+手部以食指至小指的 MCP 指根拟合线段，按手部厚度和握柄半径比例向腕侧偏移，得到握柄参考位置，不以掌心或指尖平均值定位。至少两个可靠指根加腕点即可初始化；几何不足时，可靠腕点携带最近学习的偏移继续定位，不因偏移超过半秒就停止。头部以视角稳定为第一优先级，接受比手部更慢的跟随；手部继续优先快速响应。已有手部轨迹优先依据指根，左右标签以连续权重纠正初次反绑。身体和手模型的腕点分别对齐到握柄坐标；可靠手部独占位置输出，身体不再混入；明确缺手时立即由自己的身体腕点补位，腕点也缺失时可根据肩肘和此前学到的前臂关系近似估算。完整手臂唯一支持一侧时，重复识别到的同一只手只归属该侧，另一侧使用自己的身体估计；不会仅因两手靠近停用它们。完全无手部回调时，旧手点保留至现有可用期结束。腕侧偏移独立平滑，不增加手部平移等待。缺少初始脸尺度时发送端先用图像映射，尺度可用后自动做远近补偿；位置可用期统一为 350 ms，独立于六轴角度和切击资格。拟合轴只作本地预览，未启用视觉角度纠偏或手势分类。旧偏移、自动关联和放开的移动筛选都可能带来定位误差，实际识别率与延迟须在真机验证。
+
+iPhone 与 Mac 的位置模式在发送端使用稳定脸框高度补偿摄像头远近，首次合格头点自动建立位置参考，以默认虚拟手臂的持剑间距作为映射基准；双手仍可独立靠拢、展开和交叉。脸部暂缺时保持最近尺度，不阻塞六轴控制。v4 协议只发送已完成镜像、远近补偿和头部平滑的游戏平面坐标；Switch 不再归一化或平滑，只放置坐标并应用 X 回中及游戏边界。辅助程序与游戏 NRO 均须支持 v4；协议不变且仅调整发送端滤波时，只需更新辅助程序。旧 v3 手机连接新游戏时只保留基础图像映射。握柄高度在发送端下移 0.185，使头点下方两个脸框高度的参考手位接近默认 Forward/Dynamic 的 0.865；头部视点高度仍为 1.45。镜头 z=1 与方向键前后移动独立于手机缩放，X 同时回中头手平面位置并清除前后位移。它不是实际深度测量。
+
+Mac 可通过 `bash tools/run_camera_macos.sh --refresh` 启动桌面游戏和纯点位窗口。默认 640 × 480 摄像头提供握柄参考位置，已连接 Joy-Con 的六轴独立提供剑姿态，不运行视觉姿态融合或显示缓冲。SDL 仅构建到当前中间目录并随程序打包，不安装到系统，也不需要 `pkg-config`。识别与输入处理在后台执行；摄像头丢失时保留最后剑柄位置，不停用手柄控制。原视觉方向模式保留为显式选项。依赖、操作、测试与限制见[摄像头输入](docs/CAMERA-TRACKING.md)。
 
 上游源码、Godot NX、Mesa、容器和构建产物之间的关系见[构建架构与依赖](docs/BUILD-ARCHITECTURE.md)。
 

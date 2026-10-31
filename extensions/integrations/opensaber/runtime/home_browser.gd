@@ -8,6 +8,7 @@ var page_label := Label.new()
 var tabs: Array[Button] = []
 var tab_key_left := Label.new()
 var tab_key_right := Label.new()
+var sort_shortcut := Label.new()
 var action_hint := Label.new()
 var stick_hint := Label.new()
 var page_hint := Label.new()
@@ -15,6 +16,13 @@ var cancel_hint := Label.new()
 var footer := Control.new()
 var version_label := Label.new()
 var settings_note := Label.new()
+var saber_cam_toggle := Button.new()
+var saber_cam_label := Label.new()
+var saber_cam_status := Panel.new()
+var saber_cam_status_style := StyleBoxFlat.new()
+const SABER_CAM_OFF := Color("8292a5")
+const SABER_CAM_DISCONNECTED := Color("ff646b")
+const SABER_CAM_CONNECTED := Color("55d98b")
 const FooterIcon = preload("res://switch_adapter/left_stick_icon.gd")
 var stick_icon = FooterIcon.new()
 var vertical_icon = FooterIcon.new()
@@ -24,6 +32,8 @@ var cancel_icon = FooterIcon.new()
 var _footer_hint_key := ""
 var _tab_style_index := -1
 var _shortcuts_down := {JOY_BUTTON_Y: false, JOY_BUTTON_X: false}
+var _cam_shortcut_down := false
+var _sort_shortcut_down := false
 var _axis_latched := {JOY_AXIS_LEFT_X: false, JOY_AXIS_LEFT_Y: false}
 var _shoulder_down := {JOY_BUTTON_LEFT_SHOULDER: false, JOY_BUTTON_RIGHT_SHOULDER: false}
 var _was_available := false
@@ -74,6 +84,50 @@ func configure(owner_bridge: Node) -> void:
 		key_box.set_corner_radius_all(8)
 		key.add_theme_stylebox_override("normal", key_box)
 		toolbar.add_child(key)
+	saber_cam_toggle.name = "SaberCamToggle"
+	saber_cam_toggle.position = Vector2(1070, 0)
+	saber_cam_toggle.size = Vector2(150, 48)
+	saber_cam_toggle.focus_mode = Control.FOCUS_NONE
+	saber_cam_toggle.accessibility_name = "Saber Cam"
+	saber_cam_toggle.set_meta("switch_tv_styled", true)
+	for style in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		saber_cam_toggle.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	saber_cam_toggle.pressed.connect(_toggle_saber_cam)
+	toolbar.add_child(saber_cam_toggle)
+	# Keep content independent of the button's hover/pressed styles so the
+	# label and status indicator remain at the same position in every state.
+	var cam_layout := HBoxContainer.new()
+	cam_layout.alignment = BoxContainer.ALIGNMENT_END
+	cam_layout.add_theme_constant_override("separation", 8)
+	cam_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	saber_cam_toggle.add_child(cam_layout)
+	cam_layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var cam_shortcut := Label.new()
+	cam_shortcut.text = "+"
+	cam_shortcut.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cam_shortcut.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cam_shortcut.add_theme_font_size_override("font_size", 17)
+	cam_shortcut.add_theme_color_override("font_color", Color("aebdcb"))
+	cam_shortcut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cam_layout.add_child(cam_shortcut)
+	saber_cam_label.text = "Saber Cam"
+	saber_cam_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	saber_cam_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	saber_cam_label.add_theme_font_size_override("font_size", 17)
+	saber_cam_label.add_theme_color_override("font_color", Color("eef4fa"))
+	saber_cam_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cam_layout.add_child(saber_cam_label)
+	var dot_holder := MarginContainer.new()
+	dot_holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot_holder.add_theme_constant_override("margin_top", 4)
+	dot_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cam_layout.add_child(dot_holder)
+	saber_cam_status.custom_minimum_size = Vector2(10, 10)
+	saber_cam_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	saber_cam_status.set_meta("switch_tv_styled", true)
+	saber_cam_status_style.set_corner_radius_all(5)
+	saber_cam_status.add_theme_stylebox_override("panel", saber_cam_status_style)
+	dot_holder.add_child(saber_cam_status)
 	_refresh_tab_style()
 	# Preserve node paths and existing signal connections on original buttons.
 	menu.get_node("Settings_Button").hide()
@@ -88,7 +142,17 @@ func configure(owner_bridge: Node) -> void:
 	search_query.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	search_query.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_place(search_query,Rect2(316,120,84,32))
-	_home(menu.playlist_selector,Rect2(136,16,400,32))
+	sort_shortcut.name = "SortShortcut"
+	sort_shortcut.text = "-"
+	sort_shortcut.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sort_shortcut.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sort_shortcut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sort_shortcut.add_theme_font_size_override("font_size",roundi(18.0/menu.scale.x))
+	sort_shortcut.add_theme_color_override("font_color",Color("aebdcb"))
+	sort_shortcut.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+	menu.add_child(sort_shortcut)
+	_home(sort_shortcut,Rect2(330,17,18,30))
+	_home(menu.playlist_selector,Rect2(348,16,188,32))
 	_home(menu.songs_menu,Rect2(16,60,520,384))
 	menu.songs_menu.max_columns = 1
 	_home(menu.get_node("Songs_Label2"),Rect2(548,16,144,32))
@@ -99,11 +163,12 @@ func configure(owner_bridge: Node) -> void:
 	details.clip_text = true
 	details.max_lines_visible = 8
 	_home(details,Rect2(708,264,222,176))
-	menu.get_node("LoadPlaylists_Button").text = "X  Refresh"
-	menu.delete_button.text = "Y  Delete"
-	menu.get_node("Play_Button").hide()
-	_home(menu.get_node("LoadPlaylists_Button"),Rect2(16,488,165,44))
-	_home(menu.delete_button,Rect2(193,488,165,44))
+	menu.get_node("LoadPlaylists_Button").text = "Refresh"
+	menu.delete_button.text = "Delete"
+	menu.get_node("Play_Button").show()
+	_home(menu.get_node("LoadPlaylists_Button"),Rect2(16,488,160,44))
+	_home(menu.delete_button,Rect2(188,488,164,44))
+	_home(menu.get_node("Play_Button"),Rect2(364,488,172,44))
 	menu.get_node("upload_url").hide()
 	# Keep the original version node for its existing script path; the shared
 	# footer mirrors it on each of the three tabs.
@@ -203,13 +268,32 @@ func _set_footer_hints(vertical: String, horizontal: String, confirm: String, ca
 
 func controls() -> Array[Control]:
 	return [menu.get_node("Search_Button"),menu.playlist_selector,menu.songs_menu,menu.diff_menu,
-		menu.get_node("LoadPlaylists_Button"),menu.delete_button]
+		menu.get_node("LoadPlaylists_Button"),menu.delete_button,menu.get_node("Play_Button")]
 
 func _home_visible() -> bool:
 	return bridge.initialized and bridge.game._startup_intro.finished and bridge.game.gamestate==bridge.game.gamestate_mapselection and not bridge.game.map_source_dialogs.visible and not bridge.lan_panel.visible
 
 func available() -> bool:
 	return _home_visible() and not bridge.game._map_start_in_progress and not bridge.game.highscore_keyboard.visible and not menu.playlist_selector.get_popup().visible
+
+func _refresh_saber_cam() -> void:
+	saber_cam_toggle.visible = _home_visible() and bridge.saber_cam_receiver != null
+	if not saber_cam_toggle.visible: return
+	var state: Dictionary = bridge.saber_cam_receiver.status()
+	var color := SABER_CAM_DISCONNECTED
+	var description := "Not connected"
+	if state.state == "stopped":
+		color = SABER_CAM_OFF
+		description = "Off"
+	elif state.state == "connected":
+		color = SABER_CAM_CONNECTED
+		description = "Connected"
+	if saber_cam_status_style.bg_color != color: saber_cam_status_style.bg_color = color
+	if saber_cam_toggle.accessibility_description != description: saber_cam_toggle.accessibility_description = description
+
+func _toggle_saber_cam() -> void:
+	if available() and menu.delete_button.text != "Sure?": bridge.toggle_saber_cam()
+	_refresh_saber_cam()
 
 func _process(delta: float) -> void:
 	if menu == null: return
@@ -223,9 +307,10 @@ func _process(delta: float) -> void:
 				_settings_repeat_wait = 0.16
 	toolbar.visible = _tabs_visible()
 	footer.visible = toolbar.visible
+	_refresh_saber_cam()
 	if toolbar.visible:
 		var current := current_tab()
-		version_label.text = menu.get_node("version").text
+		version_label.text = "OpenSaber Motion"
 		settings_note.text = "Apply saves | L/R cancels" if current == 2 else ""
 		var focused := get_viewport().gui_get_focus_owner()
 		if current == 0 and not bridge.game.highscore_keyboard.visible and not menu.playlist_selector.get_popup().visible:
@@ -242,7 +327,6 @@ func _process(delta: float) -> void:
 		for axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y]: _axis_latched[axis] = absf(Input.get_joy_axis(0, axis)) > 0.25
 	_was_available = active
 	if not toolbar.visible: return
-	if menu.delete_button.text == "Delete": menu.delete_button.text = "Y  Delete"
 	var query: String = menu.get_node("Search_Button/Label").text
 	menu.get_node("Search_Button").text = "Search" if query.is_empty() else ""
 	menu.get_node("Search_Button").tooltip_text = "Search songs" if query.is_empty() else "Filter: "+query
@@ -328,7 +412,7 @@ func _tabs_available() -> bool:
 func select_tab(target: int) -> void:
 	if not _tabs_available() or target < 0 or target > 2 or target == current_tab(): return
 	if bridge._local_upload_busy() or bridge.catalog_panel._download_active or not bridge.catalog_panel.downloading.is_empty() or bridge.catalog_panel._install_thread != null:
-		bridge.cut_feedback("Finish or cancel the active transfer first", 0, false)
+		bridge.show_notice("Finish or cancel the active transfer first")
 		return
 	if current_tab() == 2:
 		# Match B: pending settings are discarded unless Apply was used.
@@ -464,7 +548,7 @@ func _ensure_setting_visible(target: Control) -> void:
 	elif scroll.is_ancestor_of(target): scroll.ensure_control_visible(target)
 
 func _action_step(direction: int) -> void:
-	var choices: Array[Control] = [menu.songs_menu, menu.diff_menu, menu.get_node("Search_Button"), menu.playlist_selector, menu.get_node("LoadPlaylists_Button"), menu.delete_button]
+	var choices: Array[Control] = [menu.songs_menu, menu.diff_menu, menu.get_node("Search_Button"), menu.playlist_selector, menu.get_node("LoadPlaylists_Button"), menu.delete_button, menu.get_node("Play_Button")]
 	var usable: Array[Control] = []
 	for control in choices:
 		if control.is_visible_in_tree() and not (control is BaseButton and control.disabled): usable.append(control)
@@ -490,14 +574,35 @@ func _select_step(direction: int) -> void:
 	menu.songs_menu.ensure_current_is_visible()
 	_refresh()
 
+func _cycle_sort() -> void:
+	var selector: OptionButton = menu.playlist_selector
+	if selector.item_count == 0: return
+	var index := posmod(selector.selected + 1,selector.item_count)
+	selector.select(index)
+	selector.item_selected.emit(index)
+
 func handle_input(event: InputEvent) -> bool:
+	if event.is_action("switch_pause"):
+		if event.is_released():
+			_cam_shortcut_down = false
+			return _home_visible() and bridge.saber_cam_receiver != null
+		if _home_visible() and bridge.saber_cam_receiver != null:
+			if not _cam_shortcut_down and not event.is_echo(): _toggle_saber_cam()
+			_cam_shortcut_down = true
+			return true
+		_cam_shortcut_down = true
+	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_BACK:
+		var was_down := _sort_shortcut_down
+		_sort_shortcut_down = event.pressed
+		if _home_visible():
+			if event.pressed and not was_down and available() and menu.delete_button.text != "Sure?": _cycle_sort()
+			return true
 	if _home_visible() and menu.delete_button.text == "Sure?":
 		if event is InputEventJoypadMotion: return true
-		if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X:
-			if event.pressed and not _shortcuts_down[JOY_BUTTON_X]: menu._on_Delete_Button_button_up()
-			_shortcuts_down[JOY_BUTTON_X] = event.pressed
+		if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_X, JOY_BUTTON_Y]:
+			_shortcuts_down[event.button_index] = event.pressed
 			return true
-		if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]: return true
+		if event is InputEventJoypadButton and event.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN]: return true
 	var active := available()
 	var online := _catalog_available()
 	var settings := _settings_available()
@@ -580,7 +685,7 @@ func handle_input(event: InputEvent) -> bool:
 			page(-1 if event.button_index == JOY_BUTTON_DPAD_LEFT else 1)
 			return true
 		if event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN] and get_viewport().gui_get_focus_owner() != menu.diff_menu:
-			var choices: Array[Control] = [menu.songs_menu, menu.get_node("Search_Button"), menu.playlist_selector, menu.get_node("LoadPlaylists_Button"), menu.delete_button]
+			var choices: Array[Control] = [menu.songs_menu, menu.get_node("Search_Button"), menu.playlist_selector, menu.get_node("LoadPlaylists_Button"), menu.delete_button, menu.get_node("Play_Button")]
 			var usable: Array[Control] = []
 			for control in choices:
 				if control.is_visible_in_tree() and not (control is BaseButton and control.disabled): usable.append(control)
@@ -589,13 +694,7 @@ func handle_input(event: InputEvent) -> bool:
 				usable[posmod(index + (1 if event.button_index == JOY_BUTTON_DPAD_DOWN else -1), usable.size())].grab_focus()
 			return true
 		if event.button_index in [JOY_BUTTON_Y, JOY_BUTTON_X]:
-			if not _shortcuts_down[event.button_index]:
-				_shortcuts_down[event.button_index] = true
-				if event.button_index == JOY_BUTTON_Y:
-					menu._on_LoadPlaylists_Button_pressed()
-				elif not menu.delete_button.disabled:
-					menu._on_Delete_Button_button_up()
-					menu.delete_button.grab_focus()
+			_shortcuts_down[event.button_index] = true
 			return true
 	if event is InputEventKey:
 		var key: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
