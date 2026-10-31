@@ -22,6 +22,7 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private let trackingQueue = DispatchQueue(label: "opensaber.camera.tracking", qos: .userInitiated)
     private let visualMode = ProcessInfo.processInfo.environment["OPENSABER_CAMERA_MODE"] == "visual"
     private lazy var estimator = VisionObservation(detectHands: visualMode)
+    private lazy var handEstimator = VisionObservation(detectHands: true, detectBody: false)
     private lazy var bodyWorker = LatestFrameWorker<Frame, (HandObservationFrame, Double)?>(
         label: "opensaber.camera.body", process: { [weak self] in self?.estimate($0) },
         deliver: { [weak self] result in
@@ -31,7 +32,16 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             self.lock.unlock()
             self.schedulePublish()
         })
-    private lazy var head = VisionHeadPipeline { [weak self] frame in
+    private lazy var handWorker = LatestFrameWorker<Frame, (HandObservationFrame, Double)?>(
+        label: "opensaber.camera.hands", process: { [weak self] in self?.estimateHands($0) },
+        deliver: { [weak self] result in
+            guard let self, let result else { return }
+            self.lock.lock()
+            if self.running { self.pendingHandObservation = result }
+            self.lock.unlock()
+            self.schedulePublish()
+        })
+    private lazy var head = VisionHeadPipeline(maximumFPS: 60, selectionPolicy: .automaticTarget) { [weak self] frame in
         guard let self else { return }
         self.lock.lock()
         if self.running { self.pendingHead = frame }
@@ -51,6 +61,7 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var droppedFrames = 0
     private var latest: (CameraPacket, Double, Double)?
     private var pendingObservation: (HandObservationFrame, Double)?
+    private var pendingHandObservation: (HandObservationFrame, Double)?
     private var pendingHead: HeadTrackingFrame?
     private var aspect = 4.0 / 3.0
     // Inference-worker-only aggregates; no raw images or coordinates are logged.
@@ -59,16 +70,21 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var inferenceTotal = 0.0, inferenceMax = 0.0, ageTotal = 0.0
     private var callbackAgeTotal = 0.0, workerWaitTotal = 0.0
     private var noBody = 0, multipleBodies = 0, noHands = 0, noLeftWrist = 0, noRightWrist = 0
+    // Owned by the independent hand worker.
+    private var handMetricsStart = ProcessInfo.processInfo.systemUptime
+    private var handFrames = 0, handMisses = 0
+    private var handInference = 0.0, handAge = 0.0
     var status: ((String) -> Void)?
     private var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return running }
     func latestPresentation() -> (CameraPacket, Double)? {
         lock.lock(); defer { lock.unlock() }
-        guard let latest, ProcessInfo.processInfo.systemUptime-latest.2 <= 0.1 else { return nil }
-        return (latest.0, latest.1)
+        guard let latest, let preview = latest.0.preview(after: ProcessInfo.processInfo.systemUptime-latest.2) else { return nil }
+        return (preview, latest.1)
     }
     @MainActor func start() {
         lock.lock(); running = true; lock.unlock()
         bodyWorker.start(); head.start(sessionID: sessionID)
+        if !visualMode { handWorker.start() }
         // Only the opt-in interpolated visual mode needs a display clock.
         if visualMode { trackingQueue.async { [weak self] in
             guard let self, self.isRunning else { return }
@@ -107,8 +123,8 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         status?(session.isRunning ? "Camera active" : "Camera failed to start.")
     }
     @MainActor func stop() {
-        lock.lock(); running = false; latest = nil; pendingObservation = nil; pendingHead = nil; lock.unlock()
-        bodyWorker.stop(); head.stop()
+        lock.lock(); running = false; latest = nil; pendingObservation = nil; pendingHandObservation = nil; pendingHead = nil; lock.unlock()
+        bodyWorker.stop(); handWorker.stop(); head.stop()
         queue.async { self.session.stopRunning() }
         trackingQueue.async { self.timer?.cancel(); self.timer = nil }
     }
@@ -123,7 +139,29 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         sequence += 1
         head.submit(sampleBuffer: sampleBuffer, sessionID: sessionID, sequence: sequence, orientation: .up,
                     receivedUptime: received, mappedCaptureTime: capture)
-        bodyWorker.submit(Frame(pixel: pixel, sequence: sequence, captureTime: capture, callbackTime: received))
+        let frame = Frame(pixel: pixel, sequence: sequence, captureTime: capture, callbackTime: received)
+        bodyWorker.submit(frame)
+        if !visualMode { handWorker.submit(frame) }
+    }
+    private func estimateHands(_ frame: Frame) -> (HandObservationFrame, Double)? {
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        guard var observation = try? handEstimator.estimate(pixelBuffer: frame.pixel, orientation: .up,
+            sessionID: sessionID.uuidString, sequence: frame.sequence, captureTimestamp: frame.captureTime, source: .macCamera) else { return nil }
+        observation.callbackTime = frame.callbackTime
+        let finished = ProcessInfo.processInfo.systemUptime
+        if diagnostics {
+            handFrames += 1; handInference += observation.inferenceDuration
+            handAge += max(0, finished-frame.captureTime)
+            if observation.hands.isEmpty { handMisses += 1 }
+            let elapsed = finished-handMetricsStart
+            if elapsed >= 5 {
+                print(String(format: "CAMERA_HAND_PERF hand_fps=%.1f hand_inference_mean_ms=%.1f hand_age_mean_ms=%.1f no_hands=%d",
+                    Double(handFrames)/elapsed, handInference*1000/Double(handFrames), handAge*1000/Double(handFrames), handMisses))
+                fflush(stdout); handMetricsStart = finished; handFrames = 0; handMisses = 0
+                handInference = 0; handAge = 0
+            }
+        }
+        return (observation, finished)
     }
     private func estimate(_ frame: Frame) -> (HandObservationFrame, Double)? {
         dispatchPrecondition(condition: .notOnQueue(.main))
@@ -169,14 +207,17 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         lock.lock()
         publicationScheduled = false
         guard running else { lock.unlock(); return }
-        let observation = pendingObservation, headFrame = pendingHead
-        pendingObservation = nil; pendingHead = nil
+        let observation = pendingObservation, handObservation = pendingHandObservation, headFrame = pendingHead
+        pendingObservation = nil; pendingHandObservation = nil; pendingHead = nil
         lock.unlock()
         if let observation {
             aspect = observation.0.imageSize.aspect
             if visualMode { _ = tracking.ingest(observation.0, arrival: observation.1) }
             else { _ = positionTracking.ingest(observation.0, arrival: observation.1) }
             publishWait += max(0,now-observation.1); publishedObservations += 1
+        }
+        if let handObservation, !visualMode {
+            _ = positionTracking.ingestHands(handObservation.0, arrival: handObservation.1)
         }
         if let headFrame {
             if visualMode { tracking.ingestHead(headFrame) } else { positionTracking.ingestHead(headFrame) }
@@ -186,7 +227,7 @@ final class CameraSender: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         guard let packet = next, let bytes = try? JSONEncoder().encode(packet) else { return }
         lock.lock()
         guard running else { lock.unlock(); return }
-        latest = (packet,aspect,now); lock.unlock()
+        latest = (packet,packet.body_space?.aspect ?? aspect,now); lock.unlock()
         var addr = sockaddr_in()
         addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = in_port_t(26778).bigEndian; addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))

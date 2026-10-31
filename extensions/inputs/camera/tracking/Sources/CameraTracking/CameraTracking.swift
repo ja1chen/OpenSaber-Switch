@@ -13,6 +13,14 @@ public struct CameraHead: Codable, Sendable {
     public var position: [Double]
     public var age_ms: Double
 }
+/// Optional v3 extension. Image points stay unchanged for point-only previews.
+public struct CameraBodySpace: Codable, Sendable {
+    public var aspect: Double
+    public var epoch: UInt64
+    public var head_height: Double?
+    public var age_ms: Double?
+    public var continuity: String?
+}
 public struct CameraPacket: Codable, Sendable {
     public var version = 2
     public var mode = "visual"
@@ -23,6 +31,35 @@ public struct CameraPacket: Codable, Sendable {
     public var left: CameraHand?
     public var right: CameraHand?
     public var head: CameraHead?
+    public var body_space: CameraBodySpace?
+
+    public func preview(after elapsed: Double) -> Self? { aged(after: elapsed) }
+
+    /// UI and transport queues age all measurements without refreshing capture time.
+    public func aged(after elapsed: Double) -> Self? {
+        guard elapsed.isFinite, elapsed >= 0, elapsed <= 0.35 else { return nil }
+        var result = self
+        func aged(_ value: CameraHand?) -> CameraHand? {
+            guard var value else { return nil }
+            value.age_ms += elapsed * 1000
+            guard value.age_ms.isFinite, (0...350).contains(value.age_ms) else { return nil }
+            value.eligible = value.eligible && value.age_ms <= 250
+            return value
+        }
+        result.left = aged(left); result.right = aged(right)
+        if var head {
+            head.age_ms += elapsed * 1000
+            result.head = head.age_ms.isFinite && (0...350).contains(head.age_ms) ? head : nil
+        }
+        if var space = body_space, let age = space.age_ms {
+            space.age_ms = age + elapsed * 1000
+            if space.age_ms! > 350 {
+                space.head_height = nil; space.age_ms = nil; space.continuity = nil
+            }
+            result.body_space = space
+        }
+        return result
+    }
 }
 
 /// One serial owner; the panel and game receive the very same presentation sample.

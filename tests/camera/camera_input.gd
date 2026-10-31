@@ -40,5 +40,15 @@ func _initialize() -> void:
 	check(not input.ingest(f,1030,1000), "retired session cannot return")
 	fresh.sequence=2;fresh.left=null
 	check(input.ingest(fresh,1040,1000) and input.point("left",1040)==null, "explicit absence clears immediately")
+	var positions = CameraInput.new()
+	var separated := {"version":3,"mode":"position","session":"independent","sequence":1,"state_time":1,"sent_at":1000,
+		"left":{"position":[2,0.3],"age_ms":20,"eligible":true,"continuity":"left/1"},
+		"right":{"position":[0.8,0.4],"age_ms":300,"eligible":true,"continuity":"right/1"},
+		"head":{"position":[0.5,0.7],"age_ms":20}}
+	check(positions.ingest(separated,1000,1000),"one invalid v3 point does not reject independent observations")
+	check(positions.point("left",1000)==null and positions.point("right",1000)!=null and positions.point("head",1000)!=null,"invalid limb is isolated and eligibility does not gate 300ms positions")
+	check(positions.point("right",1049)!=null and positions.point("right",1051)==null,"position lifetime uses actual acquisition age")
+	check(positions.point("head",1120)!=null,"v3 stream is not discarded after only 100ms")
+
 	print("CAMERA_INPUT_RESULT ",JSON.stringify({"checks":checks,"failures":failures}))
 	quit(0 if failures.is_empty() else 1)

@@ -21,7 +21,8 @@ public final class VisionHeadPipeline: @unchecked Sendable {
     }
     private let lock = NSLock()
     private let worker = DispatchQueue(label: "head-tracking.vision.latest-only", qos: .userInitiated)
-    private let maximumFPS: Double
+    /// Requested scheduling ceiling; actual throughput depends on capture and Vision.
+    public let maximumFPS: Double
     private let includeLandmarks: Bool
     private let onFrame: (HeadTrackingFrame) -> Void // Called on the Vision worker; must not block.
     private let detectorOverride: ((CVPixelBuffer, CGImagePropertyOrientation) throws -> [HeadFaceDetection])?
@@ -37,15 +38,21 @@ public final class VisionHeadPipeline: @unchecked Sendable {
     private var trackerRunToken: UUID?
     private var previousStartUptime = -Double.infinity
 
-    public convenience init(maximumFPS: Double = 12, includeLandmarks: Bool = false,
+    public convenience init(maximumFPS: Double = 60, includeLandmarks: Bool = false,
+                            selectionPolicy: HeadSelectionTracker.SelectionPolicy = .automaticTarget,
                             onFrame: @escaping (HeadTrackingFrame) -> Void) {
-        self.init(maximumFPS:maximumFPS,includeLandmarks:includeLandmarks,detectorOverride:nil,onFrame:onFrame)
+        self.init(maximumFPS:maximumFPS,includeLandmarks:includeLandmarks,
+                  selectionPolicy:selectionPolicy,detectorOverride:nil,onFrame:onFrame)
     }
     init(maximumFPS: Double, includeLandmarks: Bool,
+         selectionPolicy: HeadSelectionTracker.SelectionPolicy = .automaticTarget,
          detectorOverride: ((CVPixelBuffer, CGImagePropertyOrientation) throws -> [HeadFaceDetection])?,
          onFrame: @escaping (HeadTrackingFrame) -> Void) {
-        self.maximumFPS = maximumFPS.isFinite ? min(30, max(1, maximumFPS)) : 12
+        self.maximumFPS = maximumFPS.isFinite ? min(60, max(1, maximumFPS)) : 60
         self.includeLandmarks = includeLandmarks; self.onFrame = onFrame; self.detectorOverride=detectorOverride
+        var configuration = HeadSelectionTracker.Configuration()
+        configuration.selectionPolicy = selectionPolicy
+        tracker = HeadSelectionTracker(configuration: configuration)
     }
     @MainActor public func start(sessionID: UUID) {
         dispatchPrecondition(condition: .onQueue(.main))

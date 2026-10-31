@@ -27,11 +27,11 @@ final class HeadTrackingCoreTests: XCTestCase {
         XCTAssertEqual(point.y, 0.4, accuracy: 1e-10)
         XCTAssertEqual(frame.metadata.coordinateSpace, "upright-unmirrored-normalized-bottom-left")
     }
-    func testInitiallyMultipleFacesRequireExplicitSelection() throws {
+    func testInitiallyMultipleFacesAcquireCentralTargetWithoutUserInput() throws {
         var tracker = HeadSelectionTracker()
-        let frame = try XCTUnwrap(feed(&tracker, 1, 1, [face(), face(0.65)]))
-        XCTAssertEqual(frame.state, .waitingForSelection)
-        XCTAssertNil(frame.selected)
+        let frame = try XCTUnwrap(feed(&tracker, 1, 1, [face(0.05), face(0.4)]))
+        XCTAssertEqual(frame.state, .tracking)
+        XCTAssertEqual(frame.selected?.detection.boundingBox.x, 0.4)
     }
     func testManualSelectChoosesContainingBox() throws {
         var tracker = HeadSelectionTracker()
@@ -56,21 +56,61 @@ final class HeadTrackingCoreTests: XCTestCase {
         let recovered = try XCTUnwrap(feed(&tracker, 3, 1.3, [face(0.22)]))
         XCTAssertEqual(recovered.selected?.trackID, first.selected?.trackID)
     }
-    func testLongLossDoesNotAutoStealEvenSingleNearbyFace() throws {
+    func testLongLossAutomaticallyRecoversOnTheFirstAvailableFace() throws {
         var tracker = HeadSelectionTracker()
         let first = try XCTUnwrap(feed(&tracker, 1, 1, [face()]))
-        let lost = try XCTUnwrap(feed(&tracker, 2, 2, [face(0.21)]))
-        XCTAssertEqual(lost.state, .waitingForSelection)
-        XCTAssertNil(lost.selected)
-        let selected = try XCTUnwrap(feed(&tracker, 3, 2.1, [face(0.21)], select: .init(x: 0.3, y: 0.4)))
-        XCTAssertNotEqual(selected.selected?.trackID, first.selected?.trackID)
+        let recovered = try XCTUnwrap(feed(&tracker, 2, 2, [face(0.21)]))
+        XCTAssertEqual(recovered.state, .tracking)
+        XCTAssertNotNil(recovered.selected)
+        XCTAssertNotEqual(recovered.selected?.trackID, first.selected?.trackID)
     }
-    func testAmbiguousCrossingEmitsNoSelectedPoint() throws {
-        var tracker = HeadSelectionTracker()
+    private func automaticTracker() -> HeadSelectionTracker {
+        var configuration = HeadSelectionTracker.Configuration()
+        configuration.selectionPolicy = .automaticTarget
+        return HeadSelectionTracker(configuration: configuration)
+    }
+    func testAutomaticTargetRecoversAfterLongLossWithoutSelectionUI() throws {
+        var tracker = automaticTracker()
+        let original = try XCTUnwrap(feed(&tracker, 1, 1, [face()])?.selected)
+        XCTAssertNil(feed(&tracker, 2, 2, [])?.selected)
+        let recovered = try XCTUnwrap(feed(&tracker, 3, 2.1, [face()])?.selected)
+        XCTAssertNotEqual(original.trackID, recovered.trackID)
+    }
+    func testAutomaticSingleFaceRetainsIdentityThroughBriefOcclusion() throws {
+        var tracker = automaticTracker()
         _ = feed(&tracker, 1, 1, [face()])
+        _ = feed(&tracker, 2, 1.09, [face()])
+        let original = try XCTUnwrap(feed(&tracker, 3, 1.18, [face()])?.selected)
+        XCTAssertEqual(feed(&tracker, 4, 1.27, [])?.state, .temporarilyLost)
+        let recovered = try XCTUnwrap(feed(&tracker, 5, 1.36, [face(0.21)])?.selected)
+        XCTAssertEqual(original.trackID, recovered.trackID)
+    }
+    func testBystandersAndIntermittentMissesDoNotResetTheActiveTarget() throws {
+        var tracker = automaticTracker()
+        let original = try XCTUnwrap(feed(&tracker, 1, 1, [face()])?.selected)
+        for n in 2...20 {
+            let frame = try XCTUnwrap(feed(&tracker, UInt64(n), 1+Double(n)/60,
+                n%2 == 0 ? [face(0.7), face(0.21)] : [face(0.21)]))
+            XCTAssertEqual(frame.state, .tracking)
+            XCTAssertEqual(frame.selected?.trackID, original.trackID)
+            XCTAssertEqual(frame.selected?.detection.boundingBox.x, 0.21)
+        }
+    }
+    func testLargeContinuousMovementNeverRequiresStationaryConfirmation() throws {
+        var tracker = automaticTracker()
+        for n in 0..<60 {
+            let x = 0.4 + 0.3*sin(Double(n)*0.4)
+            let result = try XCTUnwrap(feed(&tracker, UInt64(n), 1+Double(n)/60, [face(x)]))
+            XCTAssertEqual(result.state, .tracking)
+            XCTAssertEqual(result.selected?.detection.boundingBox.x, x)
+        }
+    }
+    func testCloseFacesAreRankedWithoutClearingTheActiveTarget() throws {
+        var tracker = HeadSelectionTracker()
+        let first = try XCTUnwrap(feed(&tracker, 1, 1, [face()]))
         let frame = try XCTUnwrap(feed(&tracker, 2, 1.1, [face(0.19), face(0.21)]))
-        XCTAssertEqual(frame.state, .temporarilyLost)
-        XCTAssertNil(frame.selected)
+        XCTAssertEqual(frame.state, .tracking)
+        XCTAssertEqual(frame.selected?.trackID, first.selected?.trackID)
     }
     func testOutOfOrderAndDuplicateFramesAreRejected() {
         var tracker = HeadSelectionTracker()

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		000000000000000000000046 /* CameraPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000047 /* CameraPreview.swift */; };
 		000000000000000000000014 /* SaberCamApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000A /* SaberCamApp.swift */; };
 		000000000000000000000015 /* PhoneCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000000B /* PhoneCapture.swift */; };
 		000000000000000000000028 /* CameraTracking in Frameworks */ = {isa = PBXBuildFile; productRef = 00000000000000000000001E /* CameraTracking */; };
@@ -17,6 +18,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		000000000000000000000047 /* CameraPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreview.swift; sourceTree = "<group>"; };
 		00000000000000000000000A /* SaberCamApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaberCamApp.swift; sourceTree = "<group>"; };
 		00000000000000000000000B /* PhoneCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneCapture.swift; sourceTree = "<group>"; };
 		00000000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -54,6 +56,7 @@
 			children = (
 				00000000000000000000000A /* SaberCamApp.swift */,
 				00000000000000000000000B /* PhoneCapture.swift */,
+				000000000000000000000047 /* CameraPreview.swift */,
 				00000000000000000000000E /* Info.plist */,
 			);
 			path = SaberCam;
@@ -150,6 +153,7 @@
 			files = (
 				000000000000000000000014 /* SaberCamApp.swift in Sources */,
 				000000000000000000000015 /* PhoneCapture.swift in Sources */,
+				000000000000000000000046 /* CameraPreview.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

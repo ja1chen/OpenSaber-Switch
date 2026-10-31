@@ -20,10 +20,18 @@ final class SaberCamModel: ObservableObject {
     @Published var message = ""
     @Published var preview: CameraPacket?
     @Published var previewAspect = 3.0/4.0
+    @Published var showsRawVideo = false
+    @Published var showsTrackingPoints = false {
+        didSet { capture.setPreviewPointsEnabled(showsTrackingPoints) }
+    }
+    @Published var previewOverlay: CameraPreviewOverlay?
+    @Published var previewRotation = 90.0
     private let capture = PhoneCapture()
     private let relay = BroadcasterRelay()
     private var broadcaster: PhoneBroadcaster?
     private var run: UUID?
+    private var resumeSharing = false
+    var cameraSession: AVCaptureSession { capture.previewSession }
     init() {
         let relay = self.relay
         capture.onPacket = { packet in relay.offer(packet) }
@@ -52,21 +60,32 @@ final class SaberCamModel: ObservableObject {
                 broadcaster.onNotice = { [weak self] text in
                     DispatchQueue.main.async { guard let self, self.run == id else { return }; self.message = text }
                 }
-                broadcaster.onFailure = { [weak self] text in
-                    DispatchQueue.main.async { guard let self, self.run == id else { return }; self.stop(message:text) }
-                }
                 self.broadcaster = broadcaster; self.relay.set(broadcaster)
                 self.capture.start(id:id); broadcaster.start()
             }
         }
     }
     func stop(message: String = "") {
+        resumeSharing = false
         run = nil; relay.set(nil); capture.stop(); broadcaster?.stop(); broadcaster = nil
-        state = .idle; preview = nil; self.message = message
+        state = .idle; preview = nil; previewOverlay = nil; self.message = message
+    }
+    func suspend() {
+        let wasSharing = state != .idle
+        stop()
+        resumeSharing = wasSharing
+    }
+    func resume() {
+        let requested = resumeSharing
+        resumeSharing = false
+        if requested { start() }
     }
     func refreshPreview() {
         let result = capture.snapshot(); preview = result?.0
         if let aspect = result?.1 { previewAspect = aspect }
+        let details = capture.previewDetails()
+        previewOverlay = showsTrackingPoints ? details.overlay : nil
+        if previewRotation != details.rotation { previewRotation = details.rotation }
     }
 }
 
@@ -78,14 +97,17 @@ struct SaberCamApp: App {
         WindowGroup {
             SaberCamView(model:model)
                 .preferredColorScheme(.dark)
-                .onChange(of:scenePhase) { _, phase in if phase == .background { model.stop() } }
+                .onChange(of:scenePhase) { _, phase in
+                    if phase == .background { model.suspend() }
+                    else if phase == .active { model.resume() }
+                }
         }
     }
 }
 
 private struct SaberCamView: View {
     @ObservedObject var model: SaberCamModel
-    private let timer = Timer.publish(every:1.0/30,on:.main,in:.common).autoconnect()
+    private let timer = Timer.publish(every:1.0/60,on:.main,in:.common).autoconnect()
     private let accent = Color(red:0.35,green:0.87,blue:0.82)
     private var status: String {
         switch model.state {
@@ -114,7 +136,9 @@ private struct SaberCamView: View {
                             .accessibilityHidden(true)
                         Text(status).font(.subheadline).foregroundStyle(.secondary)
                     }
-                    LandmarkPreview(packet:model.preview,aspect:model.previewAspect)
+                    CameraPreview(session:model.cameraSession, packet:model.preview, aspect:model.previewAspect,
+                                  overlay:model.previewOverlay, rotation:model.previewRotation,
+                                  showsVideo:model.showsRawVideo && model.state != .idle)
                         .frame(height:min(geometry.size.height*0.50,420))
                         .accessibilityLabel("手和头的位置预览")
                     Button {
@@ -126,6 +150,7 @@ private struct SaberCamView: View {
                     .buttonStyle(.plain).foregroundStyle(Color(red:0.03,green:0.15,blue:0.14))
                     .background(accent).clipShape(RoundedRectangle(cornerRadius:14))
                     .accessibilityIdentifier("sharingButton")
+                    CameraPreviewControls(showsVideo:$model.showsRawVideo, showsPoints:$model.showsTrackingPoints)
                     if !model.message.isEmpty { Text(model.message).font(.footnote).foregroundStyle(.secondary) }
                     Spacer(minLength:0)
                 }
@@ -139,24 +164,4 @@ private struct SaberCamView: View {
     }
 }
 
-private struct LandmarkPreview: View {
-    let packet: CameraPacket?
-    let aspect: Double
-    var body: some View {
-        Canvas { context,size in
-            let a = max(0.1,aspect)
-            let width = min(size.width,size.height*a), height = width/a
-            let x0 = (size.width-width)/2, y0 = (size.height-height)/2
-            for (point,color,radius) in [(packet?.left?.position,Color.red,8.0),
-                                         (packet?.right?.position,Color.blue,8.0),
-                                         (packet?.head?.position,Color.white,6.0)] {
-                guard let point, point.count == 2 else { continue }
-                let x = x0+(1-point[0])*width, y = y0+(1-point[1])*height
-                context.fill(Path(ellipseIn:CGRect(x:x-radius,y:y-radius,width:radius*2,height:radius*2)),with:.color(color))
-            }
-        }
-        .background(Color(red:0.045,green:0.065,blue:0.09))
-        .clipShape(RoundedRectangle(cornerRadius:20))
-        .overlay(RoundedRectangle(cornerRadius:20).stroke(Color.white.opacity(0.07),lineWidth:1))
-    }
-}
+#Preview("Saber Cam") { SaberCamView(model:SaberCamModel()).preferredColorScheme(.dark) }

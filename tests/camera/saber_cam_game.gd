@@ -43,6 +43,12 @@ func packet(sequence: int, left: Variant, head: Variant = null) -> Dictionary:
 		"state_time":100+sequence,"sent_at":Time.get_ticks_usec()/1000000.0,"left":left,"head":head}
 func hand(x: float, y: float, identity: String = "one") -> Dictionary:
 	return {"position":[x,y],"age_ms":25,"eligible":true,"continuity":identity}
+func scaled_packet(sequence: int, height: float, left: float = 1.5, right: float = -1.5, shift: float = 0.0) -> Dictionary:
+	var value := packet(sequence,hand(0.5+height*(0.25+left+shift)/0.75,0.5-height*0.5),
+		{"position":[0.5+height*(0.25+shift)/0.75,0.5+height*1.5],"age_ms":25})
+	value.right = hand(0.5+height*(0.25+right+shift)/0.75,0.5-height*0.5,"right")
+	value.body_space = {"aspect":0.75,"epoch":1,"head_height":height,"age_ms":25,"continuity":"head/1"}
+	return value
 func plus(pressed: bool) -> InputEventJoypadButton:
 	var event := InputEventJoypadButton.new(); event.button_index = JOY_BUTTON_START; event.pressed = pressed
 	return event
@@ -121,7 +127,10 @@ func exercise() -> void:
 	check(not game.left_controller.get_meta("switch_pose_valid",true),"first camera position seeds a fresh sweep")
 	check(absf(game.left_controller.position.x-0.66)<0.01,"camera supplies mirrored grip position")
 	check(absf(game.left_controller.position.z-0.05)<0.001,"camera plane retains the fixed original depth")
-	check(absf(game.get_node("XROrigin3D/XRCamera3D").position.x-0.44)<0.01,"camera supplies head position")
+	var first_head_x: float = game.get_node("XROrigin3D/XRCamera3D").position.x
+	check(first_head_x > 0.0 and first_head_x <= bridge.CAMERA_HEAD_MAX_SPEED/60.0,"new head target starts a bounded view movement")
+	for i in 45: bridge._physics_process(1.0/60.0)
+	check(absf(game.get_node("XROrigin3D/XRCamera3D").position.x-0.44)<0.01,"camera converges to the measured head position")
 	check(game.left_controller.get_meta("switch_virtual_arm",false),"camera proxy is not scored as real arm distance")
 	motion.poses.right = Basis(Vector3.FORWARD,0.7); bridge._physics_process(1.0/60.0)
 	var right_before: Vector3 = game.right_controller.position
@@ -160,6 +169,7 @@ func exercise() -> void:
 	check(not game.left_controller.get_meta("switch_pose_valid",true),"wrist reacquisition cannot create a teleport sweep")
 	for i in 3: bridge._physics_process(1.0/60.0)
 	check(game.left_controller.get_meta("switch_pose_valid",false),"hits recover after reacquisition")
+	for i in 30: bridge._physics_process(1.0/60.0)
 	var held_view: Vector3 = game.get_node("XROrigin3D/XRCamera3D").position
 	source.frames.append(packet(4,hand(0.7,0.3,"two")))
 	for i in 4: bridge._physics_process(1.0/60.0)
@@ -189,5 +199,92 @@ func exercise() -> void:
 	bridge._request_recenter(); bridge._physics_process(1.0/60.0)
 	check(game.left_controller.position.distance_to(left_before) < 0.0001 and game.right_controller.position.distance_to(right_before_auto) < 0.0001,"automatic recenter also preserves both positions while connected")
 	check(bridge.phone_position.left == null and bridge.phone_position.right == null,"automatic recenter does not mistake a virtual position for a camera observation")
+	# Position-only phone updates must never rotate the physical controller pose.
+	# Perspective can change the on-screen blade angle even with an invariant 3D basis.
+	var camera: Camera3D = game.get_node("XROrigin3D/XRCamera3D")
+	bridge.position_origin = Vector2.ZERO
+	motion.poses.left = Basis(Vector3.RIGHT,0.75)*Basis(Vector3.FORWARD,0.35)
+	source.frames.append(packet(6,hand(0.5,0.55),{"position":[0.5,0.55],"age_ms":25}))
+	for i in 45: bridge._physics_process(1.0/60.0)
+	var fixed_blade_basis: Basis = game.left_saber.global_basis
+	var fixed_controller_basis: Basis = game.left_controller.global_basis
+	var fixed_camera_basis: Basis = camera.global_basis
+	var fixed_revision: int = motion.revisions.left
+	var fixed_requests: int = motion.requests.size()
+	var before_hilt: Vector3 = game.left_controller.global_position
+	var before_tip: Vector3 = before_hilt+fixed_blade_basis.y.normalized()*0.8
+	var screen_before: Vector2 = (camera.unproject_position(before_tip)-camera.unproject_position(before_hilt)).normalized()
+	var previous_view: Vector3 = camera.position
+	source.frames.append(packet(7,hand(0.9,0.2,"relocated"),{"position":[0.1,0.9],"age_ms":25}))
+	bridge._physics_process(1.0/60.0)
+	check(camera.position.distance_to(previous_view) <= bridge.CAMERA_HEAD_MAX_SPEED/60.0+0.00001,"a large head jump cannot teleport the view in one physics frame")
+	check(game.left_controller.global_basis.is_equal_approx(fixed_controller_basis) and game.left_saber.global_basis.is_equal_approx(fixed_blade_basis),"wrist and head jumps do not change controller or blade world orientation")
+	check(camera.global_basis.is_equal_approx(fixed_camera_basis),"head position translates the view without rotating it")
+	check(motion.revisions.left == fixed_revision and motion.requests.size() == fixed_requests,"camera relocation cannot recenter the IMU")
+	check(not game.left_controller.get_meta("switch_pose_valid",true),"relocated wrist still clears teleport collision history")
+	for i in 90: bridge._physics_process(1.0/60.0)
+	var after_hilt: Vector3 = game.left_controller.global_position
+	var after_tip: Vector3 = after_hilt+game.left_saber.global_basis.y.normalized()*0.8
+	var screen_after: Vector2 = (camera.unproject_position(after_tip)-camera.unproject_position(after_hilt)).normalized()
+	check(game.left_saber.global_basis.is_equal_approx(fixed_blade_basis) and absf(screen_before.angle_to(screen_after)) > 0.01,"perspective alone can change the screen angle while blade world orientation stays fixed")
+	check(game.left_controller.get_meta("switch_pose_valid",false),"normal cuts resume after the relocated wrist is accepted")
+	bridge._center_game_position()
+	check(camera.position.distance_to(Vector3(0,1.45,2.3)) < 0.00001,"explicit X centering bypasses view smoothing immediately")
+	# Check smoothing at different physics rates, independent of the phone cadence.
+	for fps in [30.0,60.0,120.0]:
+		bridge.position_origin = Vector2.ZERO; bridge.position_center_pending = false
+		bridge.body_x = 0.0; bridge.body_y = 0.0
+		var raw_energy := 0.0; var view_energy := 0.0; var peak_step := 0.0
+		var previous := Vector2.ZERO
+		for i in 120:
+			var noise := 0.004 if i%2 == 0 else -0.004
+			bridge._update_camera_body(Vector2(noise*2.2,-noise*1.3),1.0/fps)
+			var displayed := Vector2(bridge.body_x,bridge.body_y)
+			peak_step = maxf(peak_step,displayed.distance_to(previous)); previous = displayed
+			if i >= 20:
+				raw_energy += Vector2(noise*2.2,-noise*1.3).length_squared()
+				view_energy += displayed.length_squared()
+		check(view_energy < raw_energy*0.15 and peak_step <= bridge.CAMERA_HEAD_MAX_SPEED/fps,"view suppresses stationary head noise at "+str(fps)+" Hz")
+	# Actual game mapping: use a body shape, then project it near/far about the
+	# optical center. Wrist separation is allowed to change independently.
+	bridge.body_x = 0; bridge.body_y = 0
+	bridge.position_origin = Vector2.ZERO; bridge.position_center_pending = false
+	var reference_arm = load("res://switch_adapter/virtual_arm_model.gd").new()
+	var natural_left: Vector3 = reference_arm.sample("left",Basis.IDENTITY,1,true,1.0/60,"shoulder").transform.origin
+	var natural_right: Vector3 = reference_arm.sample("right",Basis.IDENTITY,1,true,1.0/60,"shoulder").transform.origin
+	for index in 3:
+		var height: float = [0.16,0.08,0.2][index]
+		source.frames.append(scaled_packet(8+index,height))
+		for i in 3: bridge._physics_process(1.0/60)
+		check(game.left_controller.position.distance_to(natural_left) < 0.00001 and game.right_controller.position.distance_to(natural_right) < 0.00001,"head-relative natural grip spacing matches default at distance "+str(index))
+		check(absf(bridge.body_x) < 0.00001 and absf(bridge.body_y) < 0.00001,"walking nearer/farther does not displace the view")
+		check(game.left_saber.global_basis.is_equal_approx(fixed_blade_basis),"distance normalization does not rotate the blade")
+	source.frames.append(scaled_packet(11,0.12,0.3,-0.3)); bridge._physics_process(1.0/60)
+	check(absf(game.left_controller.position.x+0.06) < 0.00001 and absf(game.right_controller.position.x-0.06) < 0.00001,"hands can come together without rescaling them apart")
+	source.frames.append(scaled_packet(12,0.12,-0.8,0.8)); bridge._physics_process(1.0/60)
+	check(game.left_controller.position.x > 0.15 and game.right_controller.position.x < -0.15,"hands can cross without forcing left/right screen slots")
+	var missing_face := scaled_packet(13,0.12,2.0); missing_face.head = null
+	missing_face.body_space = {"aspect":0.75,"epoch":1}
+	source.frames.append(missing_face)
+	for i in 3: bridge._physics_process(1.0/60)
+	check(absf(game.left_controller.position.x+0.4) < 0.00001 and game.left_controller.get_meta("switch_pose_valid",false),"missing face freezes scale while wrists and IMU keep working")
+	source.frames.append(scaled_packet(14,0.12,1.5,-1.5,0.5))
+	bridge._physics_process(1.0/60); bridge._center_game_position(); bridge._physics_process(1.0/60)
+	check(absf(bridge.body_x) < 0.00001 and absf(bridge.body_y) < 0.00001,"X immediately recenters a body-scaled head")
+	check(game.left_controller.position.distance_to(natural_left) < 0.00001 and game.right_controller.position.distance_to(natural_right) < 0.00001,"X applies the same translation to both normalized wrists without changing span")
+	check(game.left_saber.global_basis.is_equal_approx(fixed_blade_basis) and motion.revisions.left == fixed_revision,"normalization and X leave six-axis orientation intact")
+	var uncalibrated := scaled_packet(15,0.12); uncalibrated.body_space = {"aspect":0.75,"epoch":2}; uncalibrated.head = null
+	source.frames.append(uncalibrated)
+	for i in 3: bridge._physics_process(1.0/60)
+	check(game.left_controller.get_meta("switch_pose_valid",false) and bridge.phone_position.left != null,"new geometry without a face uses image coordinates and keeps the controller active")
+	var fallback_position: Vector3 = game.left_controller.position
+	var moving_uncalibrated := scaled_packet(16,0.12); moving_uncalibrated.body_space = {"aspect":0.75,"epoch":2}; moving_uncalibrated.head = null
+	moving_uncalibrated.left.position[0] += 0.1; moving_uncalibrated.left.eligible = false
+	source.frames.append(moving_uncalibrated); bridge._physics_process(1.0/60)
+	check(game.left_controller.position.distance_to(fallback_position)>0.05,"uncalibrated phone position moves even when the legacy eligibility flag is false")
+	bridge._center_game_position()
+	source.frames.append(packet(17,hand(0.6,0.4),{"position":[0.4,0.6],"age_ms":25}))
+	bridge._physics_process(1.0/60)
+	check(not bridge.position_center_pending and absf(bridge.body_x) < 0.00001 and absf(bridge.body_y) < 0.00001,"a new coordinate space does not discard a pending explicit X recenter")
 	print("SABER_CAM_GAME_RESULT ",JSON.stringify({"checks":checks,"failures":failures}))
 	game.queue_free(); motion.queue_free(); quit(0 if failures.is_empty() else 1)

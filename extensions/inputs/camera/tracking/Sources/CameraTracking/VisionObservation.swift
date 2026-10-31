@@ -18,7 +18,11 @@ public final class VisionObservation {
     public var minimumConfidence: Float = 0.35
 
     private let detectHands: Bool
-    public init(detectHands: Bool = false) { self.detectHands = detectHands; handRequest.maximumHandCount = 2 }
+    private let detectBody: Bool
+    public init(detectHands: Bool = false, detectBody: Bool = true) {
+        self.detectHands = detectHands; self.detectBody = detectBody
+        handRequest.maximumHandCount = 2
+    }
 
     /// A mirrored EXIF orientation would violate the schema; normalize to its rotation component.
     public static func unmirrored(_ orientation: CGImagePropertyOrientation) -> CGImagePropertyOrientation {
@@ -43,10 +47,11 @@ public final class VisionObservation {
         lastObservation = nil
         let started = ProcessInfo.processInfo.systemUptime
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: Self.unmirrored(orientation), options: [:])
-        // Both observations still refer to this exact image; join before consuming either result.
+        // Only visual-direction mode joins both requests for one image. Position
+        // mode uses independent body-only and hand-only latest-frame workers.
         let handPass = HandPass()
         let completed = DispatchGroup()
-        if detectHands {
+        if detectHands && detectBody {
         completed.enter()
         handQueue.async { [handRequest] in
             defer { completed.leave() }
@@ -59,12 +64,15 @@ public final class VisionObservation {
             handPass.duration = ProcessInfo.processInfo.systemUptime - start
         }
         }
-        do { try handler.perform([bodyRequest]) }
+        do {
+            if detectBody { try handler.perform([bodyRequest]) }
+            else if detectHands { try handler.perform([handRequest]) }
+        }
         catch { completed.wait(); throw error }
         completed.wait()
         if let error = handPass.error { throw error }
         let size = Self.imageSize(pixelBuffer, orientation: orientation)
-        let bodies = bodyRequest.results ?? []
+        let bodies = detectBody ? bodyRequest.results ?? [] : []
         // Preserve all reported landmarks before confidence, body/hand association or smoothing.
         var observation = HandObservationFrame(sessionID: sessionID, sourceID: PoseFrame.processSourceID,
             sequence: sequence, captureTime: captureTimestamp, callbackTime: started, imageSize: size,

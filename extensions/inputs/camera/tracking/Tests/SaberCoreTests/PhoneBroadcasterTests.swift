@@ -87,12 +87,17 @@ final class PhoneBroadcasterTests: XCTestCase {
         let pong = peer.next("pong")
         XCTAssertEqual(pong?["nonce"],"1")
         XCTAssertNotNil(Double(pong?["phone_time"] ?? ""))
-        server.offer(sample(session:id,sequence:1))
+        var offered = sample(session:id,sequence:1)
+        offered.body_space = .init(aspect:0.75,epoch:1,head_height:0.12,age_ms:20,continuity:"head/1")
+        server.offer(offered)
         let message = peer.next("frame")
         let payload = try XCTUnwrap(message?["payload"]).data(using:.utf8)!
         let raw = try XCTUnwrap(Data(base64Encoded:payload))
         let packet = try JSONDecoder().decode(CameraPacket.self,from:raw)
         XCTAssertEqual(packet.left?.position,[0.2,0.6])
+        XCTAssertEqual(packet.body_space?.head_height,0.12)
+        XCTAssertEqual(packet.body_space?.aspect,0.75)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(packet.body_space?.age_ms),20)
         XCTAssertEqual(Set(message?.keys.map { $0 } ?? []),Set(["type","payload"]))
     }
     func testOnlyOnePeerAndReconnectAfterInvalidControl() throws {
@@ -107,6 +112,27 @@ final class PhoneBroadcasterTests: XCTestCase {
         let third = TestClient(port:port); defer { third.stop() }
         XCTAssertEqual(third.ready.wait(timeout:.now()+3),.success)
         XCTAssertNotNil(third.next("hello"))
+    }
+    func testListenerRecoversFromAnOccupiedPortWithoutAnotherStartRequest() throws {
+        let (occupied,port)=try start();defer { occupied.stop() }
+        let server=PhoneBroadcaster(session:UUID(),port:port,advertise:false,loopbackOnly:true)
+        defer { server.stop() }
+        let unavailable=DispatchSemaphore(value:0),ready=DispatchSemaphore(value:0)
+        server.onNotice={ if !$0.isEmpty { unavailable.signal() } }
+        server.onListeningPort={ _ in ready.signal() }
+        server.start()
+        XCTAssertEqual(unavailable.wait(timeout:.now()+5),.success)
+        occupied.stop()
+        XCTAssertEqual(ready.wait(timeout:.now()+5),.success)
+        let client=TestClient(port:port);defer { client.stop() }
+        XCTAssertNotNil(client.next("hello"))
+    }
+    func testValidPingBurstDoesNotCloseTheConnection() throws {
+        let (server,port)=try start();defer { server.stop() }
+        let client=TestClient(port:port);defer { client.stop() }
+        XCTAssertNotNil(client.next("hello"))
+        for n in 0..<30 { try client.send(["type":"ping","nonce":String(n)]) }
+        for n in 0..<30 { XCTAssertEqual(client.next("pong")?["nonce"],String(n)) }
     }
     func testGodotReceiverInteropWhenRequested() throws {
         let env = ProcessInfo.processInfo.environment
@@ -126,7 +152,11 @@ final class PhoneBroadcasterTests: XCTestCase {
                 (server,port) = try start(session:id)
                 try publish(port); switched = true; sequence = 0
             }
-            sequence += 1; server.offer(sample(session:id,sequence:sequence))
+            sequence += 1
+            var packet = sample(session:id,sequence:sequence)
+            packet.head = .init(position:[0.5,0.75],age_ms:20)
+            packet.body_space = .init(aspect:0.75,epoch:1,head_height:0.1,age_ms:20,continuity:"head/1")
+            server.offer(packet)
             Thread.sleep(forTimeInterval:0.03)
         }
         XCTAssertTrue(switched,"first connection requested a restart")

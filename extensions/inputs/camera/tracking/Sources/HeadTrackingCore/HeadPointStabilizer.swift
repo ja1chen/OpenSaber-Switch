@@ -9,15 +9,22 @@ public struct HeadPointStabilizer: Sendable {
         var orientation:HeadInputOrientation
     }
     private var identity:Identity?
-    private var center=AdaptivePointFilter()
-    private var nose=AdaptivePointFilter()
-    private var leftEye=AdaptivePointFilter()
-    private var rightEye=AdaptivePointFilter()
+    private static func pointFilter() -> AdaptivePointFilter {
+        // Viewpoint stability takes priority over the hand filter's fast-swing response.
+        .init(minimumCutoff: 0.7, motionSensitivity: 2, maximumCutoff: 4, resetAfter: 0.6)
+    }
+    private var center=Self.pointFilter()
+    private var nose=Self.pointFilter()
+    private var leftEye=Self.pointFilter()
+    private var rightEye=Self.pointFilter()
+    private var previousInputTime: Double?
     public init() {}
     public mutating func reset() { self = .init() }
 
     public mutating func process(_ frame:HeadTrackingFrame)->HeadTrackingFrame {
-        guard frame.state == .tracking,let selected=frame.selected else { return frame }
+        guard frame.state == .tracking,let selected=frame.selected else {
+            return frame
+        }
         func withoutPoint()->HeadTrackingFrame {
             .init(metadata:frame.metadata,state:.temporarilyLost,selected:nil,candidates:frame.candidates,
                 lastTrackID:frame.lastTrackID,finishedUptimeSeconds:frame.finishedUptimeSeconds,
@@ -31,12 +38,15 @@ public struct HeadPointStabilizer: Sendable {
         }
         let time=frame.metadata.capturePTSSeconds
         let aspect=Double(frame.metadata.imageSize.width)/Double(frame.metadata.imageSize.height)
+        guard time.isFinite, previousInputTime.map({ time > $0 }) ?? true else { return withoutPoint() }
+        previousInputTime = time
+        let raw = selected.detection.boundingBox.center
         func smooth(_ point:HeadPoint2D?,using filter:inout AdaptivePointFilter)->HeadPoint2D? {
             guard let point,let value=filter.update(x:point.x*aspect,y:point.y,time:time) else { return nil }
             let result=HeadPoint2D(x:value.x/aspect,y:value.y)
             return result.isNormalized ? result:nil
         }
-        guard let point=smooth(selected.detection.boundingBox.center,using:&center) else { return withoutPoint() }
+        guard let point=smooth(raw,using:&center) else { return withoutPoint() }
         let box=selected.detection.boundingBox
         let original=selected.detection.landmarks
         let landmarks=HeadLandmarks2D(noseRegionCenter:smooth(original.noseRegionCenter,using:&nose),

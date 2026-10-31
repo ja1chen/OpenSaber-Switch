@@ -1,5 +1,6 @@
 extends SceneTree
 const Receiver = preload("res://switch_adapter/saber_cam_receiver.gd")
+const CameraInput = preload("res://switch_adapter/camera_input.gd")
 var checks := 0
 var failures: Array[String] = []
 func check(ok: bool, name: String) -> void:
@@ -17,6 +18,10 @@ func exercise() -> void:
 	check(not first.is_empty(),"automatically discover and connect to the Swift phone")
 	check(first.get("frame",{}).get("left",{}).get("position") == [0.2,0.6] and first.has("received"),"receive a fresh position after clock sync")
 	if first.is_empty(): receiver.stop(); finish(); return
+	check(first.frame.get("body_space",{}).get("head_height") == 0.1 and first.frame.get("body_space",{}).get("aspect") == 0.75,"face scale metadata survives Swift encoding and receiver validation")
+	var consumer = CameraInput.new(); consumer.apply_validated_snapshot(first)
+	var mapped: Variant = consumer.body_point("left",Time.get_ticks_msec())
+	check(mapped != null and mapped.distance_to(Vector2(2.25,-1.5)) < 0.00001,"game consumer calibrates from the validated worker snapshot")
 	var old_session: String = str(first.frame.session)
 	var marker := FileAccess.open(break_path,FileAccess.WRITE)
 	if marker == null: check(false,"signal phone restart"); receiver.stop(); finish(); return
@@ -25,6 +30,9 @@ func exercise() -> void:
 	check(not second.is_empty(),"automatically rediscover after the phone restarts")
 	check(second.get("frame",{}).get("left",{}).get("position") == [0.2,0.6],"new session delivers fresh positions")
 	if not second.is_empty():
+		consumer.apply_validated_snapshot(second)
+		mapped = consumer.body_point("left",Time.get_ticks_msec())
+		check(mapped != null and mapped.distance_to(Vector2(2.25,-1.5)) < 0.00001,"reconnected phone establishes its own body coordinate space")
 		marker = FileAccess.open(done_path,FileAccess.WRITE)
 		if marker != null: marker.store_string("done"); marker.close()
 	receiver.stop()

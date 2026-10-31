@@ -22,7 +22,7 @@ private final class MovingDetector:@unchecked Sendable {
     private var count=0
     func detect()->[HeadFaceDetection] {
         count += 1
-        return [.init(boundingBox:.init(x:0,y:0.3,width:count == 1 ? 0.16:0.28,height:0.3),confidence:1)]
+        return [.init(boundingBox:.init(x:0,y:0.3,width:count == 1 ? 0.16:0.20,height:0.3),confidence:1)]
     }
 }
 
@@ -36,6 +36,10 @@ private final class HeadResults: @unchecked Sendable {
 }
 @MainActor
 final class HeadPipelineLifecycleTests:XCTestCase {
+    func testSixtyFPSRequestIsNotSilentlyClampedToThirty() {
+        let pipeline = VisionHeadPipeline(maximumFPS:60) { _ in }
+        XCTAssertEqual(pipeline.maximumFPS,60)
+    }
     private func frame(_ n:Int,width:Int=32,height:Int=32) throws -> CMSampleBuffer {
         var pixel:CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(kCFAllocatorDefault,width,height,kCVPixelFormatType_32BGRA,nil,&pixel),kCVReturnSuccess)
@@ -124,6 +128,33 @@ final class HeadPipelineLifecycleTests:XCTestCase {
         let session=UUID();pipeline.start(sessionID:session);defer { pipeline.stop() }
         XCTAssertTrue(pipeline.submit(sampleBuffer:try frame(1),sessionID:session,sequence:1,orientation:.up))
         XCTAssertEqual(delivered.wait(timeout:.now()+3),.success)
+    }
+
+    func testGameplayPolicyRecoversWithoutMainThreadSelection() async throws {
+        let times = [1.0, 1.09, 1.18, 2.0, 2.09, 2.18]
+        let delivered = times.map { _ in expectation(description: "background face result") }
+        let results = HeadResults()
+        let pipeline = VisionHeadPipeline(maximumFPS: 30, includeLandmarks: false,
+            selectionPolicy: .automaticTarget, detectorOverride: { _, _ in
+                [.init(boundingBox: .init(x: 0.3, y: 0.3, width: 0.3, height: 0.3), confidence: 1)]
+            }) { result in
+                XCTAssertFalse(Thread.isMainThread)
+                let count = results.append(result)
+                if count <= delivered.count { delivered[count - 1].fulfill() }
+            }
+        let session = UUID()
+        pipeline.start(sessionID: session)
+        defer { pipeline.stop() }
+        for (index, time) in times.enumerated() {
+            XCTAssertTrue(pipeline.submit(sampleBuffer: try frame(index + 1), sessionID: session,
+                sequence: UInt64(index + 1), orientation: .right, mappedCaptureTime: time))
+            await fulfillment(of: [delivered[index]], timeout: 3)
+        }
+        let frames = results.snapshot
+        XCTAssertEqual(frames.count, 6)
+        XCTAssertEqual(frames.map(\.state), Array(repeating: .tracking, count: 6))
+        let first = try XCTUnwrap(frames[2].selected), recovered = try XCTUnwrap(frames[5].selected)
+        XCTAssertNotEqual(first.trackID, recovered.trackID)
     }
 
 }

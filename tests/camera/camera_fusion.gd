@@ -47,7 +47,7 @@ func exercise()->void:
 	check(not bridge.camera_motion.ingest(sensor(5,Quaternion.IDENTITY),now,Time.get_unix_time_from_system()+1),"reject queued old IMU packet")
 	check(bridge.camera_motion.sample("right",now+251)==null,"stale orientation fails closed")
 	var dirty=position(2);dirty.left.direction=[0,1]
-	check(not bridge.camera_input.ingest(dirty,now),"position mode refuses visual direction")
+	check(bridge.camera_input.ingest(dirty,now) and bridge.camera_input.point("left",now)==null,"position mode ignores a malformed visual-direction point without rejecting independent data")
 	var tilt=CameraMotion.new()
 	var zero=sensor(1,Quaternion.IDENTITY);zero.acceleration=[0,0,0]
 	check(tilt.ingest(zero,now),"accept orientation without observable gravity")
@@ -90,13 +90,15 @@ func exercise()->void:
 	check(blade.dot(Vector3.RIGHT)>0.99 and game.left_saber.visible,"missing wrist keeps responsive IMU orientation")
 	check(game.left_controller.get_meta("switch_pose_valid",false),"missing wrist does not revoke normal cuts")
 	check(game.left_controller.position.is_equal_approx(held),"missing wrist retains last accepted position")
-	bridge.camera_input.last_received=now-101
+	bridge.camera_input.last_received=now-351
 	bridge._camera_physics(1.0/60)
 	check(game.left_controller.get_meta("switch_pose_valid",false),"camera UDP timeout does not stop IMU control")
 	var weak=position(3);weak.left.eligible=false;weak.left.position=[0.7,0.2]
 	check(bridge.camera_input.ingest(weak,now),"weak position received")
 	bridge._camera_physics(1.0/60)
-	check(game.left_controller.position.is_equal_approx(held) and game.left_controller.get_meta("switch_pose_valid",false),"weak position is ignored without disabling controller")
+	check(not game.left_controller.position.is_equal_approx(held),"position updates do not depend on the legacy cut-eligibility flag")
+	bridge._camera_physics(1.0/60)
+	check(game.left_controller.get_meta("switch_pose_valid",false),"position recovery keeps ordinary IMU cuts after reseeding")
 	var reacquired=position(4);reacquired.left.position=[0.75,0.2];reacquired.left.continuity="wrist/2"
 	check(bridge.camera_input.ingest(reacquired,now),"camera reacquires at a different position")
 	bridge._camera_physics(1.0/60)

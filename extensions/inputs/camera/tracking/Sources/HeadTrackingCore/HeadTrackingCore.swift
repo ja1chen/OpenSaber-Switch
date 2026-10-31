@@ -76,13 +76,13 @@ public struct HeadObservation: Equatable, Sendable {
 }
 
 public enum HeadTrackingState: String, Equatable, Sendable {
-    case tracking, noFace, temporarilyLost, waitingForSelection, inferenceFailed
+    case tracking, noFace, temporarilyLost, inferenceFailed
 }
 
 public enum HeadInputOrientation: String, Equatable, Sendable { case up, right, down, left }
 
 public struct HeadFrameMetadata: Equatable, Sendable {
-    public let sessionID: UUID // Change on camera restart, device, orientation, or input clock change.
+    public let sessionID: UUID // Change on camera restart, device or input clock change; orientation has its own metadata.
     public let sequence: UInt64
     public let capturePTSSeconds: Double // Capture clock, comparable only inside this session.
     public let receivedUptimeSeconds: Double // Host monotonic uptime at capture callback ingress.
@@ -105,7 +105,7 @@ public struct HeadFrameMetadata: Equatable, Sendable {
 public struct HeadTrackingFrame: Equatable, Sendable {
     public let metadata: HeadFrameMetadata
     public let state: HeadTrackingState
-    public let selected: HeadObservation? // nil immediately on missing/ambiguous/error frames.
+    public let selected: HeadObservation? // Current observation only; output caching is managed separately.
     public let candidates: [HeadFaceDetection] // Current frame only; candidate order is NOT identity.
     public let lastTrackID: UUID?
     public let finishedUptimeSeconds: Double
@@ -116,17 +116,14 @@ public struct HeadTrackingFrame: Equatable, Sendable {
     }
 }
 
-/// Single-queue value type. Explicitly conservative: never jump to a new largest face.
-/// Detection-only continuity cannot disambiguate all crossings/occlusions; allow manual reselect.
+/// Automatically follows the existing target; acquisition and recovery never require UI input.
+/// With no target, choose the face nearest the image centre. This is continuity, not biometric identity.
 public struct HeadSelectionTracker {
+    public enum SelectionPolicy: Sendable { case automaticTarget }
     public struct Configuration: Sendable {
+        public var selectionPolicy: SelectionPolicy = .automaticTarget
         public var minimumConfidence = 0.5
         public var reacquireWindowSeconds = 0.6
-        public var maxCenterDistance = 0.12
-        public var minimumIoU = 0.10
-        public var minimumAreaRatio = 0.5
-        public var maximumAreaRatio = 2.0
-        public var ambiguityScoreGap = 0.08
         public init() {}
     }
     private struct Lock {
@@ -139,23 +136,19 @@ public struct HeadSelectionTracker {
     private var previousSequence: UInt64?
     private var previousPTS: Double?
     private var selectedLock: Lock?
-    private var requiresManualSelection = false
     public init(configuration: Configuration = .init()) { self.configuration = configuration }
     public mutating func reset() {
-        activeSession = nil; previousSequence = nil; previousPTS = nil
-        selectedLock = nil; requiresManualSelection = false
+        activeSession = nil; previousSequence = nil; previousPTS = nil; selectedLock = nil
     }
 
-    /// Invalid or out-of-order input is ignored (nil), NOT treated as a fresh detection.
-    /// selectionPoint belongs to this same unmirrored normalized space; a successful tap creates a new ID.
+    /// Invalid/out-of-order metadata is ignored, while a failed inference only loses this observation.
+    /// selectionPoint remains an optional override, never a prerequisite for automatic tracking.
     public mutating func process(metadata: HeadFrameMetadata, detections: [HeadFaceDetection],
                                  finishedUptime: Double, selectionPoint: HeadPoint2D? = nil,
                                  inferenceError: String? = nil) -> HeadTrackingFrame? {
         guard metadata.isValid, finishedUptime.isFinite,
               finishedUptime >= metadata.receivedUptimeSeconds else { return nil }
-        if activeSession != metadata.sessionID {
-            reset(); activeSession = metadata.sessionID
-        }
+        if activeSession != metadata.sessionID { reset(); activeSession = metadata.sessionID }
         if let seq = previousSequence, metadata.sequence <= seq { return nil }
         if let pts = previousPTS, metadata.capturePTSSeconds <= pts { return nil }
         previousSequence = metadata.sequence; previousPTS = metadata.capturePTSSeconds
@@ -170,47 +163,26 @@ public struct HeadSelectionTracker {
                               finishedUptimeSeconds: finishedUptime, diagnostic: diagnostic)
         }
         if let error = inferenceError { return frame(.inferenceFailed, nil, error) }
-
-        // A long gap invalidates continuity even when a face appears in the next analyzed frame.
-        if let current = selectedLock,
-           metadata.capturePTSSeconds - current.lastSeenPTS > configuration.reacquireWindowSeconds {
-            selectedLock = nil; requiresManualSelection = true
+        guard !candidates.isEmpty else { return frame(selectedLock == nil ? .noFace : .temporarilyLost) }
+        let touched = selectionPoint.flatMap { point in
+            point.isNormalized ? candidates.first { $0.boundingBox.contains(point) } : nil
         }
-
-        var chosen: HeadFaceDetection?
-        var newIdentity = false
-        if let p = selectionPoint, p.isNormalized {
-            let touched = candidates.filter { $0.boundingBox.contains(p) }
-            // Overlapping face boxes are ambiguous: require a less ambiguous click, not guess.
-            if touched.count == 1 { chosen = touched[0]; newIdentity = true }
-            else { return frame(.waitingForSelection, nil, "No unique face box at selection point") }
-        } else if let current = selectedLock {
-            let ranked: [(HeadFaceDetection, Double)] = candidates.compactMap { detection in
-                let box = detection.boundingBox
-                let distance = box.center.distance(to: current.box.center)
-                let iou = box.intersectionOverUnion(with: current.box)
-                let ratio = box.area / current.box.area
-                guard ratio >= configuration.minimumAreaRatio, ratio <= configuration.maximumAreaRatio,
-                      distance <= configuration.maxCenterDistance || iou >= configuration.minimumIoU
-                else { return nil }
-                return (detection, iou - distance)
-            }.sorted { $0.1 > $1.1 }
-            if ranked.count >= 2 && ranked[0].1 - ranked[1].1 < configuration.ambiguityScoreGap {
-                return frame(.temporarilyLost, nil, "Ambiguous face association; selection retained but no point emitted")
-            }
-            chosen = ranked.first?.0
-            if chosen == nil { return frame(.temporarilyLost) }
-        } else if !requiresManualSelection && candidates.count == 1 {
-            chosen = candidates[0]; newIdentity = true
-        } else {
-            return frame(candidates.isEmpty && !requiresManualSelection ? .noFace : .waitingForSelection)
-        }
-
-        guard let detection = chosen else { return frame(.noFace) }
-        let id = newIdentity ? UUID() : (selectedLock?.id ?? UUID())
-        selectedLock = Lock(id: id, box: detection.boundingBox, lastSeenPTS: metadata.capturePTSSeconds)
-        requiresManualSelection = false
-        return frame(.tracking, HeadObservation(trackID: id, detection: detection))
+        let reference = selectedLock?.box.center ?? HeadPoint2D(x: 0.5, y: 0.5)
+        // Rank available observations instead of rejecting motion or all faces when a bystander appears.
+        let chosen = touched ?? candidates.min {
+            let a = $0.boundingBox, b = $1.boundingBox
+            let old = selectedLock?.box
+            let costA = a.center.distance(to: reference) - (old.map { a.intersectionOverUnion(with: $0) } ?? 0)
+            let costB = b.center.distance(to: reference) - (old.map { b.intersectionOverUnion(with: $0) } ?? 0)
+            return costA == costB ? $0.confidence > $1.confidence : costA < costB
+        }!
+        // A new continuity ID after a real gap is bookkeeping, not an acquisition delay.
+        let continuing = selectedLock.map {
+            metadata.capturePTSSeconds - $0.lastSeenPTS <= configuration.reacquireWindowSeconds
+        } ?? false
+        let id = continuing && touched == nil ? selectedLock!.id : UUID()
+        selectedLock = Lock(id: id, box: chosen.boundingBox, lastSeenPTS: metadata.capturePTSSeconds)
+        return frame(.tracking, HeadObservation(trackID: id, detection: chosen))
     }
 }
 

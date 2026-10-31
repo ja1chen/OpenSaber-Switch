@@ -25,46 +25,52 @@ final class CameraPositionTests: XCTestCase {
         XCTAssertEqual(p.left!.age_ms,80,accuracy:0.001)
         XCTAssertTrue(p.left!.eligible)
     }
-    func testWeakMissingAndStalePointsNeverBecomeFreshCuts() {
+    func testUsableLowerConfidenceAndMissingFramesKeepIndependentAges() {
         var tracking=CameraPositionTracking();warm(&tracking)
-        var f=frame(6,confidence:0.31);_=tracking.ingest(f,arrival:f.captureTime+0.05)
-        let weak=tracking.packet(now:f.captureTime+0.05,wallTime:1000)!
-        XCTAssertNotNil(weak.left);XCTAssertFalse(weak.left!.eligible)
+        var f=frame(6,x:0.25,confidence:0.31);_=tracking.ingest(f,arrival:f.captureTime+0.05)
+        let observed=tracking.packet(now:f.captureTime+0.05,wallTime:1000)!.left!
+        XCTAssertGreaterThan(observed.position[0],0.2)
+        XCTAssertEqual(observed.age_ms,50,accuracy:1e-6)
         f=frame(7);f.bodies=[];f.quality = .noPerson;_=tracking.ingest(f,arrival:f.captureTime+0.05)
-        let gap=tracking.packet(now:f.captureTime+0.05,wallTime:1000)!
-        XCTAssertNotNil(gap.left);XCTAssertFalse(gap.left!.eligible)
-        XCTAssertGreaterThan(gap.left!.age_ms,weak.left!.age_ms)
+        let held=tracking.packet(now:f.captureTime+0.05,wallTime:1000)!.left!
+        XCTAssertEqual(held.position,observed.position)
+        XCTAssertGreaterThan(held.age_ms,observed.age_ms)
         XCTAssertNil(tracking.packet(now:f.captureTime+0.4,wallTime:1000)?.left)
     }
-    func testWeakCannotAcquireAndMultiplePeopleClearImmediately() {
+    func testFirstUsableWristAndMultiplePeopleNeedNoConfirmation() {
         var tracking=CameraPositionTracking()
-        for n in 0..<15 { let f=frame(n,confidence:0.31);_=tracking.ingest(f,arrival:f.captureTime) }
-        XCTAssertNil(tracking.packet(now:10.5,wallTime:1000)?.left)
-        tracking=CameraPositionTracking();warm(&tracking)
-        var f=frame(6);f.bodies.append(f.bodies[0]);f.quality = .multiplePeople
-        _=tracking.ingest(f,arrival:f.captureTime)
-        XCTAssertNil(tracking.packet(now:f.captureTime,wallTime:1000)?.left)
+        var f=frame(0,confidence:0.31)
+        XCTAssertTrue(tracking.ingest(f,arrival:f.captureTime))
+        XCTAssertNotNil(tracking.packet(now:f.captureTime,wallTime:0)?.left)
+        let before=tracking.packet(now:f.captureTime,wallTime:0)!.left!
+        f=frame(1);f.bodies.append(f.bodies[0]);f.quality = .multiplePeople
+        XCTAssertTrue(tracking.ingest(f,arrival:f.captureTime))
+        let after=tracking.packet(now:f.captureTime,wallTime:0)!.left!
+        XCTAssertEqual(after.continuity,before.continuity)
+        XCTAssertEqual(after.age_ms,0)
     }
-    func testJumpCannotMakeCrossScreenSweepAndCrossedIdentityRequiresReacquisition() {
+    func testLargeMovementAndCoincidentLabelledWristsContinueImmediately() {
         var tracking=CameraPositionTracking();warm(&tracking)
-        let original=tracking.packet(now:10+5.0/30+0.02,wallTime:1000)!.left!
-        let f=frame(6,x:0.65);_=tracking.ingest(f,arrival:f.captureTime)
-        let candidate=tracking.packet(now:f.captureTime,wallTime:1000)!.left!
-        XCTAssertEqual(candidate.position,original.position);XCTAssertFalse(candidate.eligible)
-        let next=frame(7,x:0.65);_=tracking.ingest(next,arrival:next.captureTime)
-        XCTAssertNil(tracking.packet(now:next.captureTime,wallTime:1000)?.left)
-        let crossed=frame(8,x:0.8);_=tracking.ingest(crossed,arrival:crossed.captureTime)
-        let p=tracking.packet(now:crossed.captureTime,wallTime:1000)!
-        XCTAssertNil(p.left);XCTAssertNil(p.right)
+        let original=tracking.packet(now:10+5.0/30,wallTime:0)!.left!
+        for n in 6...9 {
+            let f=frame(n,x:0.8);_=tracking.ingest(f,arrival:f.captureTime)
+            let point=tracking.packet(now:f.captureTime,wallTime:0)!.left!
+            XCTAssertGreaterThan(point.position[0],original.position[0])
+            XCTAssertEqual(point.age_ms,0)
+            XCTAssertEqual(point.continuity,original.continuity)
+        }
     }
-    func testSessionAndResolutionResetAndOutOfOrderIsRejected() {
+    func testNewGeometryImmediatelyUsesNewPointsAndOldFramesCannotRewindThem() {
         var tracking=CameraPositionTracking();warm(&tracking)
         XCTAssertFalse(tracking.ingest(frame(4),arrival:10.2))
-        var f=frame(6);f.imageSize = .init(width:1280,height:720)
+        let before=tracking.packet(now:10.17,wallTime:0)!.body_space!.epoch
+        var f=frame(6,x:0.6);f.imageSize = .init(width:1280,height:720)
         XCTAssertTrue(tracking.ingest(f,arrival:f.captureTime))
-        XCTAssertNil(tracking.packet(now:f.captureTime,wallTime:1000)?.left)
-        f=frame(7);f.sessionID="replacement"
+        let p=tracking.packet(now:f.captureTime,wallTime:0)!
+        XCTAssertEqual(p.left!.position[0],0.6,accuracy:1e-9)
+        XCTAssertGreaterThan(p.body_space!.epoch,before)
+        f=frame(7,x:0.4);f.sessionID="replacement"
         XCTAssertTrue(tracking.ingest(f,arrival:f.captureTime))
-        XCTAssertNil(tracking.packet(now:f.captureTime,wallTime:1000)?.left)
+        XCTAssertEqual(tracking.packet(now:f.captureTime,wallTime:0)!.left!.position[0],0.4,accuracy:1e-9)
     }
 }

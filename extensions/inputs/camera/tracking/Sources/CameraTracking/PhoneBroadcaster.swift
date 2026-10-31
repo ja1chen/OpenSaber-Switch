@@ -9,7 +9,6 @@ public final class PhoneBroadcaster: @unchecked Sendable {
     public let session: UUID
     public var onState: ((State) -> Void)?
     public var onNotice: ((String) -> Void)?
-    public var onFailure: ((String) -> Void)?
     var onListeningPort: ((UInt16) -> Void)?
 
     private let port: UInt16
@@ -25,10 +24,7 @@ public final class PhoneBroadcaster: @unchecked Sendable {
     private var buffer = Data()
     private var stopped = false
     private var sending = false
-    private var sendID: UInt64 = 0
     private var lastControl = 0.0
-    private var rateStarted = 0.0
-    private var rateCount = 0
 
     public convenience init(session: UUID) {
         self.init(session: session, port: 45810, advertise: true, loopbackOnly: false)
@@ -38,11 +34,23 @@ public final class PhoneBroadcaster: @unchecked Sendable {
     }
 
     public func start() {
-        queue.async { [weak self] in self?.startOwned() }
+        queue.async { [weak self] in
+            guard let self, !self.stopped else { return }
+            self.onState?(.starting); self.startOwned()
+        }
     }
     private func startOwned() {
         guard !stopped, listener == nil else { return }
-        onState?(.starting)
+        if timer == nil {
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now()+0.5, repeating: 0.5)
+            timer.setEventHandler { [weak self] in
+                guard let self, !self.stopped else { return }
+                if self.listener == nil { self.startOwned() }
+                if self.peer != nil && ProcessInfo.processInfo.systemUptime-self.lastControl > 15 { self.closePeer() }
+            }
+            self.timer = timer; timer.resume()
+        }
         do {
             let parameters = NWParameters.tcp
             parameters.includePeerToPeer = false
@@ -51,7 +59,8 @@ public final class PhoneBroadcaster: @unchecked Sendable {
             if loopbackOnly {
                 parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: listenPort)
             }
-            let listener = try NWListener(using: parameters, on: listenPort)
+            // A required local endpoint already specifies the loopback port.
+            let listener = try loopbackOnly ? NWListener(using: parameters) : NWListener(using: parameters, on: listenPort)
             if advertise { listener.service = .init(name: "Saber Cam", type: Self.serviceType) }
             listener.stateUpdateHandler = { [weak self, weak listener] state in
                 guard let self, let listener, self.listener === listener, !self.stopped else { return }
@@ -61,9 +70,9 @@ public final class PhoneBroadcaster: @unchecked Sendable {
                     self.onNotice?("")
                     if self.peer == nil { self.onState?(.waiting) }
                 case .waiting:
-                    self.onNotice?("请允许本地网络访问，确保与 Switch 连接同一 Wi-Fi。")
+                    self.listenerFailed("局域网服务暂时不可用，正在自动重试。请检查网络和本地网络权限。")
                 case .failed:
-                    self.fail("无法开启局域网共享，请检查本地网络权限。")
+                    self.listenerFailed("无法开启局域网共享，请检查本地网络权限。")
                 default: break
                 }
             }
@@ -73,14 +82,7 @@ public final class PhoneBroadcaster: @unchecked Sendable {
             }
             self.listener = listener
             listener.start(queue: queue)
-            let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now()+0.5, repeating: 0.5)
-            timer.setEventHandler { [weak self] in
-                guard let self, self.peer != nil else { return }
-                if ProcessInfo.processInfo.systemUptime-self.lastControl > 15 { self.closePeer() }
-            }
-            self.timer = timer; timer.resume()
-        } catch { fail("无法开启局域网共享，请稍后重试。") }
+        } catch { listenerFailed("局域网共享暂时不可用，正在自动重试。") }
     }
     public func stop() {
         lock.lock(); pending = nil; lock.unlock()
@@ -93,14 +95,18 @@ public final class PhoneBroadcaster: @unchecked Sendable {
         listener?.stateUpdateHandler = nil; listener?.newConnectionHandler = nil
         listener?.cancel(); listener = nil
     }
-    private func fail(_ message: String) {
+    private func listenerFailed(_ message: String) {
         guard !stopped else { return }
-        stopOwned(); onFailure?(message)
+        listener?.stateUpdateHandler = nil; listener?.newConnectionHandler = nil
+        listener?.cancel(); listener = nil
+        onNotice?(message)
+        if peer == nil { onState?(.waiting) }
+        // The existing network timer retries listening; camera inference keeps running.
     }
     private func accept(_ candidate: NWConnection) {
         guard peer == nil else { candidate.cancel(); return }
         peer = candidate; buffer.removeAll(keepingCapacity: true); sending = false
-        lastControl = ProcessInfo.processInfo.systemUptime; rateStarted = lastControl; rateCount = 0
+        lastControl = ProcessInfo.processInfo.systemUptime
         candidate.stateUpdateHandler = { [weak self, weak candidate] state in
             guard let self, let candidate, self.peer === candidate, !self.stopped else { return }
             switch state {
@@ -130,9 +136,6 @@ public final class PhoneBroadcaster: @unchecked Sendable {
                       !nonce.isEmpty, nonce.utf8.count <= 20,
                       nonce.utf8.allSatisfy({ (48...57).contains($0) }) else { self.closePeer(); return }
                 let now = ProcessInfo.processInfo.systemUptime
-                if now-self.rateStarted >= 1 { self.rateStarted = now; self.rateCount = 0 }
-                self.rateCount += 1
-                guard self.rateCount <= 20 else { self.closePeer(); return }
                 self.lastControl = now
                 self.sendControl(["type":"pong", "nonce":nonce, "phone_time":String(format:"%.6f",now)], to: candidate)
             }
@@ -164,29 +167,18 @@ public final class PhoneBroadcaster: @unchecked Sendable {
         pending = nil; lock.unlock()
         let now = ProcessInfo.processInfo.systemUptime
         let waiting = max(0,now-item.1)
-        guard waiting <= 0.1 else { scheduleFlush(); return }
-        var packet = item.0; packet.sent_at = now
-        if packet.left != nil { packet.left!.age_ms += waiting*1000 }
-        if packet.right != nil { packet.right!.age_ms += waiting*1000 }
-        if packet.head != nil { packet.head!.age_ms += waiting*1000 }
-        if (packet.left?.age_ms ?? 0) > 250 { packet.left?.eligible = false }
-        if (packet.right?.age_ms ?? 0) > 250 { packet.right?.eligible = false }
-        if (packet.left?.age_ms ?? 0) > 350 { packet.left = nil }
-        if (packet.right?.age_ms ?? 0) > 350 { packet.right = nil }
-        if (packet.head?.age_ms ?? 0) > 350 { packet.head = nil }
+        guard var packet = item.0.aged(after: waiting) else { scheduleFlush(); return }
+        packet.sent_at = now
         guard let bytes = try? JSONEncoder().encode(packet),
               let data = line(["type":"frame", "payload":bytes.base64EncodedString()]) else { return }
-        sending = true; sendID += 1; let token = sendID
+        sending = true
         candidate.send(content: data, completion: .contentProcessed { [weak self, weak candidate] error in
             guard let self, let candidate, self.peer === candidate, !self.stopped else { return }
             self.sending = false
             if error != nil { self.closePeer() } else { self.scheduleFlush() }
         })
-        queue.asyncAfter(deadline: .now()+0.5) { [weak self, weak candidate] in
-            guard let self, let candidate, self.peer === candidate, !self.stopped, self.sending, self.sendID == token else { return }
-            self.closePeer()
-        }
     }
+
     private func line(_ object: [String:String]) -> Data? {
         guard var data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
         data.append(10); return data

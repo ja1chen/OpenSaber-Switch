@@ -19,7 +19,7 @@ OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) �
 | 路径 | 用途 |
 | --- | --- |
 | `apps/switch/` | Switch 产品选择、源码映射、资源和 NRO/PCK 打包。 |
-| `apps/ios/SaberCam/` | iPhone 三点预览与 Switch 连接。 |
+| `apps/ios/SaberCam/` | iPhone 位置预览与 Switch 连接。 |
 | `extensions/` | 共享逻辑、Joy-Con 输入、Switch 服务、游戏模式和 Open Saber 集成。 |
 | `content/` | 原创歌曲、保留资源及适用声明。 |
 | `third_party/` | 固定提交的只读 Open Saber、Godot NX 和 Mesa Switch 子模块。 |
@@ -43,7 +43,15 @@ OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) �
 
 iPhone 辅助应用 Saber Cam 的签名信息放在 Git 忽略的 `apps/ios/SaberCam/Config/Local.xcconfig` 中；没有该文件时复制同目录的 `Local.xcconfig.example`。填写 `APP_BUNDLE_ID` 和 `APP_TEAM_ID` 后即可在 Xcode 中使用，命令行构建和连接说明见[摄像头输入](docs/CAMERA-TRACKING.md)。
 
-Mac 可通过 `bash tools/run_camera_macos.sh --refresh` 启动桌面游戏和纯点位窗口。默认 640 × 480 摄像头腕点提供手部位置，已连接 Joy-Con 的六轴独立提供剑姿态，不运行视觉剑向检测或显示缓冲。SDL 仅构建到当前中间目录并随程序打包，不安装到系统，也不需要 `pkg-config`。识别与输入处理在后台执行；摄像头丢失时保留最后剑柄位置，不停用手柄控制。原视觉方向模式保留为显式选项。依赖、操作、测试与限制见[摄像头输入](docs/CAMERA-TRACKING.md)。
+Saber Cam 从前置摄像头支持的格式中请求 60 FPS，输出不超过 640 × 480，并保持传感器宽高比。头部识别和点位预览上限同为 60 FPS，实际采集和识别帧率须在真机测量。头部独立滤波及游戏视角移动限速用于减轻画面抖动；视觉位置不控制剑朝向，未启用深度采集。
+
+共享按钮下方的 **原始画面** 与 **跟踪点** 可独立开关，默认关闭，保留头、手三点预览；图像仅本地显示，不录制或传输。身体、手、脸独立更新，单次识别错误、转动手机或多人入镜不停止共享。目标自动选取，不需人点选；首次、重获、快速移动均不等待多帧候选确认。网络异常自动重连，后台暂停后返回前台自动恢复之前开启的共享。自动选取在遮挡和交叉时仍可能跟错人。全部保留/移除条件、理由与风险见[摄像头输入](docs/CAMERA-TRACKING.md#全部条件的处置理由与风险)。
+
+手部以食指至小指的 MCP 指根拟合线段，按手部厚度和握柄半径比例向腕侧偏移，得到握柄参考位置，不以掌心或指尖平均值定位。至少两个可靠指根加腕点即可初始化；几何不足时，可靠腕点携带最近学习的偏移继续定位，不因偏移超过半秒就停止。头部沿用较强平滑，缺少初始脸尺度时游戏先用图像映射，尺度可用后自动做远近补偿；位置可用期统一为 350 ms，独立于六轴角度和切击资格。拟合轴只作本地预览，未启用视觉角度纠偏或手势分类。旧偏移、自动关联和放开的移动筛选都可能带来定位误差，实际识别率与延迟须在真机验证。
+
+iPhone 与 Mac 的位置模式使用稳定脸框高度补偿摄像头远近，首次合格头点自动建立位置参考，以默认虚拟手臂的持剑间距作为映射基准；双手仍可独立靠拢、展开和交叉。脸部暂缺时保持最近尺度，不阻塞六轴控制。使用该映射需要同时更新辅助程序与游戏 NRO；它不是实际深度测量。
+
+Mac 可通过 `bash tools/run_camera_macos.sh --refresh` 启动桌面游戏和纯点位窗口。默认 640 × 480 摄像头提供握柄参考位置，已连接 Joy-Con 的六轴独立提供剑姿态，不运行视觉姿态融合或显示缓冲。SDL 仅构建到当前中间目录并随程序打包，不安装到系统，也不需要 `pkg-config`。识别与输入处理在后台执行；摄像头丢失时保留最后剑柄位置，不停用手柄控制。原视觉方向模式保留为显式选项。依赖、操作、测试与限制见[摄像头输入](docs/CAMERA-TRACKING.md)。
 
 上游源码、Godot NX、Mesa、容器和构建产物之间的关系见[构建架构与依赖](docs/BUILD-ARCHITECTURE.md)。
 

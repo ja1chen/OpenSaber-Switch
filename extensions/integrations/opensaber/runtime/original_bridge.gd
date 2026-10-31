@@ -81,6 +81,12 @@ var audio_log_elapsed := 5.0
 var frame_text := ""
 var body_x := 0.0
 var body_y := 0.0
+const CAMERA_HEAD_SMOOTHING_SECONDS := 0.045
+const CAMERA_HEAD_MAX_SPEED := 2.0 # Game-space units per second, not measured player speed.
+# Three face heights span the default two grips; this is a game mapping baseline.
+const CAMERA_FACE_GAME_HEIGHT := VirtualArmModel.REST_HAND_HALF_SPAN*2.0/3.0
+const CAMERA_HEAD_BASE_HEIGHT := VirtualArmModel.REST_HAND_HEIGHT+CAMERA_FACE_GAME_HEIGHT*2.0
+var camera_space_identity := ""
 var position_origin := Vector2.ZERO
 var position_center_pending := false
 var initialized := false
@@ -386,11 +392,7 @@ func _update_saber_cam_input(now: int) -> bool:
 	if not snapshot.is_empty():
 		# The receiver validated this snapshot on its worker. Preserve its real
 		# receive time so time spent waiting for the next physics tick still ages it.
-		phone_input.frame = snapshot.frame
-		phone_input.session = str(snapshot.frame.session)
-		phone_input.last_sequence = int(snapshot.frame.sequence)
-		phone_input.last_received = int(snapshot.received)
-		phone_input.transit_ms = int(snapshot.transit_ms)
+		phone_input.apply_validated_snapshot(snapshot)
 	return true
 
 func _flat_panel(canvas: OQ_UI2DCanvas, bounds: Rect2) -> void:
@@ -448,8 +450,9 @@ func _physics_process(dt: float) -> void:
 	var phone_connected := phone_active and _phone_connected()
 	_update_automatic_control_mode(phone_connected)
 	if phone_connected:
-		var head: Variant = phone_input.point("head",phone_now)
-		if head != null: _update_camera_body(head)
+		_sync_camera_space(phone_input)
+		var head: Variant = _camera_head_position(phone_input,phone_now)
+		if head != null: _update_camera_body(head,dt)
 	else:
 		_update_body(dt)
 	for side: String in ["left","right"]:
@@ -482,13 +485,13 @@ func _physics_process(dt: float) -> void:
 			controller.transform = Transform3D(orientation, arm_pose.transform.origin)
 			controller.position += Vector3(body_x, body_y, 0.0) + shoulder_offset.offset
 		if phone_connected:
-			var point: Variant = phone_input.point(side,phone_now)
+			var point: Variant = _camera_hand_position(phone_input,side,phone_now)
 			var sample: Variant = phone_input.sample(side,phone_now)
-			var fresh: bool = point != null and phone_input.can_hit(side,phone_now)
+			var fresh: bool = point != null
 			if fresh:
-				var identity: String = phone_input.session + "/" + str(sample.continuity)
+				var identity: String = phone_input.session + "/" + str(phone_input.mapping_revision) + "/" + str(sample.continuity)
 				if not phone_position_live[side] or phone_position_ids[side] != identity: reset = true
-				phone_position[side] = Vector2((point.x-0.5)*2.2,point.y*2.0)
+				phone_position[side] = point
 				if phone_depth[side] == null: phone_depth[side] = 0.05
 				phone_position_ids[side] = identity
 			phone_position_live[side] = fresh
@@ -517,14 +520,15 @@ func _camera_physics(dt: float) -> void:
 	camera_input.poll(now)
 	if not camera_visual_mode: camera_motion.poll(now)
 	var mode_matches: bool = camera_input.frame.get("version") == (2 if camera_visual_mode else 3)
-	var head: Variant = camera_input.point("head", now) if mode_matches else null
-	if head != null: _update_camera_body(head)
+	_sync_camera_space(camera_input)
+	var head: Variant = _camera_head_position(camera_input,now) if mode_matches else null
+	if head != null: _update_camera_body(head,dt)
 	for side: String in ["left", "right"]:
 		var point: Variant = camera_input.point(side, now) if mode_matches else null
 		var controller: BeepSaberController = game.left_controller if side == "left" else game.right_controller
 		var saber: LightSaber = game.left_saber if side == "left" else game.right_saber
 		var sample: Variant = camera_input.sample(side, now)
-		var position_id: String = camera_input.session + "/" + str(sample.continuity) if sample != null else ""
+		var position_id: String = camera_input.session + "/" + str(camera_input.mapping_revision) + "/" + str(sample.continuity) if sample != null else ""
 		var identity := position_id
 		var orientation: Variant = null
 		var position := controller.position
@@ -545,10 +549,11 @@ func _camera_physics(dt: float) -> void:
 			# IMU is authoritative. A missing camera sample never revokes orientation or hits.
 			valid = orientation != null and dt <= 0.1
 			saber.visible = orientation != null
-			var fresh_position: bool = mode_matches and point != null and camera_input.can_hit(side,now)
+			var mapped: Variant = _camera_hand_position(camera_input,side,now) if mode_matches else null
+			var fresh_position: bool = mapped != null
 			if fresh_position:
 				position_reset = not camera_position_live[side] or position_id != camera_position_continuity[side]
-				position = Vector3(clampf((point.x-0.5)*2.2-position_origin.x,-1.1,1.1),clampf(point.y*2.0-position_origin.y,0.3,2.0),0.05)
+				position = Vector3(clampf(mapped.x-position_origin.x,-1.1,1.1),clampf(mapped.y-position_origin.y,0.3,2.0),VirtualArmModel.REST_HAND_DEPTH)
 				camera_position_continuity[side] = position_id
 			camera_position_live[side] = fresh_position
 		var continuous: bool = valid and camera_valid[side] and identity == camera_continuity[side] and not position_reset
@@ -570,6 +575,32 @@ func _camera_physics(dt: float) -> void:
 func _head_game_position(point: Vector2) -> Vector2:
 	return Vector2((point.x-0.5)*2.2,(point.y-0.55)*1.3)
 
+func _sync_camera_space(source) -> void:
+	var identity: String = source.space_identity()
+	if identity.is_empty() or identity == camera_space_identity: return
+	camera_space_identity = identity
+	# Held phone positions belong to the old reference. Keep the displayed grips
+	# while the new coordinate space is waiting for a face or a fresh wrist.
+	if camera_input == null:
+		for side: String in ["left","right"]:
+			if phone_position[side] != null:
+				var controller: BeepSaberController = game.left_controller if side == "left" else game.right_controller
+				phone_position[side] = Vector2(controller.position.x,controller.position.y)
+	position_origin = Vector2.ZERO
+	_reset_position_sweeps()
+
+func _camera_head_position(source, now: int) -> Variant:
+	var point: Variant = source.body_point("head",now) if source.uses_body_space() else source.point("head",now)
+	if point == null: return null
+	return point*CAMERA_FACE_GAME_HEIGHT if source.uses_body_space() else _head_game_position(point)
+
+func _camera_hand_position(source, side: String, now: int) -> Variant:
+	var point: Variant = source.body_point(side,now) if source.uses_body_space() else source.point(side,now)
+	if point == null: return null
+	if source.uses_body_space():
+		return Vector2(point.x*CAMERA_FACE_GAME_HEIGHT,CAMERA_HEAD_BASE_HEIGHT+point.y*CAMERA_FACE_GAME_HEIGHT)
+	return Vector2((point.x-0.5)*2.2,point.y*2.0)
+
 func _reset_position_sweeps() -> void:
 	phone_reset = {"left":true,"right":true}
 	camera_valid = {"left":false,"right":false}
@@ -578,23 +609,31 @@ func _reset_position_sweeps() -> void:
 		saber.controller.set_meta("switch_pose_valid",false)
 		saber.controller.set_meta("switch_input_motion",false)
 
-func _update_camera_body(head: Vector2) -> void:
-	var raw := _head_game_position(head)
+func _update_camera_body(raw: Vector2, dt: float) -> void:
+	if not raw.is_finite() or not is_finite(dt) or dt <= 0.0: return
 	if position_center_pending:
 		position_origin = raw
 		position_center_pending = false
+		body_x = 0.0; body_y = 0.0
 		_reset_position_sweeps()
 	var centered := raw-position_origin
-	body_x = clampf(centered.x,-1.1,1.1)
-	body_y = clampf(centered.y,-0.65,0.35)
+	var target := Vector2(clampf(centered.x,-1.1,1.1),clampf(centered.y,-0.65,0.35))
+	var current := Vector2(body_x,body_y)
+	# Follow the latest measured target every physics tick. No extrapolation or
+	# delayed frame queue; bounded movement also handles a newly acquired head.
+	var step_time := minf(dt,0.05)
+	var step := ((target-current)*(1.0-exp(-step_time/CAMERA_HEAD_SMOOTHING_SECONDS))).limit_length(CAMERA_HEAD_MAX_SPEED*step_time)
+	body_x = current.x+step.x
+	body_y = current.y+step.y
 	(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(body_x,1.45+body_y,2.3)
 
 func _center_game_position() -> void:
 	var source = camera_input
 	if source == null and _phone_connected(): source = phone_input
-	var head: Variant = source.point("head",Time.get_ticks_msec()) if source != null else null
+	if source != null: _sync_camera_space(source)
+	var head: Variant = _camera_head_position(source,Time.get_ticks_msec()) if source != null else null
 	if head != null:
-		position_origin = _head_game_position(head)
+		position_origin = head
 		position_center_pending = false
 	elif source != null:
 		# Center what is currently visible immediately, then use the next valid
