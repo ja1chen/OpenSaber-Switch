@@ -290,6 +290,37 @@ func run() -> void:
 	score_cube.cut(0,Vector3.DOWN,Plane(Vector3.RIGHT,score_cube.position.x),game.left_controller)
 	check(score.points==150,"synthetic 100 m movement AABB cannot raise perfect base cut above 150")
 	clear_cube(score_cube)
+	# Exercise the real scoring events and preserve the upstream floating feedback.
+	var awards: Array[String]=[]
+	score.points_awarded.connect(func(_position: Vector3, amount: String) -> void: awards.append(amount))
+	bridge.feedback_until_msec=0; bridge.feedback.hide(); bridge.flash.color.a=0.0
+	var points_before: int=score.points
+	var off_direction_cube=make_cube(1,1,0)
+	off_direction_cube.is_dot=false; off_direction_cube.rotation=Vector3.ZERO
+	off_direction_cube.cut(0,Vector3.UP,Plane(Vector3.RIGHT,off_direction_cube.position.x),game.left_controller)
+	var point_label_index: int=posmod(game.points_label_driver.current_point_label-1,4)
+	check(score.points>points_before and not awards.is_empty() and awards.back()!="x" and game.points_label_driver.points_label[point_label_index].text_mesh.text==awards.back(),"correct cut keeps the original floating score")
+	check(bridge.feedback_until_msec==0 and not bridge.feedback.visible and bridge.flash.color.a==0.0,"correct cut adds no banner or full-screen flash")
+	clear_cube(off_direction_cube)
+	var wrong_notes_before: float=score.wrong_notes
+	var awards_before: int=awards.size()
+	var missed_cube=make_cube(1,1,0)
+	missed_cube.on_miss()
+	check(is_equal_approx(score.wrong_notes,wrong_notes_before+1.0) and awards.size()==awards_before and bridge.feedback_until_msec==0 and bridge.flash.color.a==0.0,"miss keeps original scoring without an extra banner or flash")
+	clear_cube(missed_cube)
+	var wrong_cube=make_cube(1,1,0)
+	wrong_cube.cut(1,Vector3.DOWN,Plane(Vector3.RIGHT,wrong_cube.position.x),game.right_controller)
+	point_label_index=posmod(game.points_label_driver.current_point_label-1,4)
+	check(awards.size()==awards_before+1 and awards.back()=="x" and game.points_label_driver.points_label[point_label_index].text_mesh.text=="x" and bridge.feedback_until_msec==0,"wrong color keeps the original floating x without a new banner")
+	clear_cube(wrong_cube)
+	var bomb=load("res://game/Bomb/Bomb.tscn").instantiate()
+	game.track.add_child(bomb)
+	bomb.cut(0,Vector3.DOWN,Plane(Vector3.RIGHT,0),game.left_controller)
+	check(awards.size()==awards_before+2 and awards.back()=="x" and bridge.feedback_until_msec==0,"bomb keeps the original x without a new banner")
+	var wall_area=Area3D.new(); game.track.add_child(wall_area); wall_area.add_to_group("wall")
+	game._on_PlayerHead_area_entered(wall_area)
+	check(game._in_wall and is_equal_approx(game.song_player.volume_db,-15.0) and bridge.feedback_until_msec==0,"wall keeps its original collision response without a new banner")
+	game._on_PlayerHead_area_exited(wall_area); wall_area.queue_free()
 	var result={"sweep_half_radians":sweep_half,"slot_mode":slot_mode,"dynamic_shoulder":dynamic,"checks":checks,"failures":failures,"slots":slot_results,"collision_signals":collision_signals,"fixture_scope":"real original scene, physics rays and cube scoring; synthetic orientation/revision source", "hardware_verified":false}
 	print("ARM_INTEGRATION_RESULT "+JSON.stringify(result))
 	FileAccess.open("user://arm-integration035.json",FileAccess.WRITE).store_string(JSON.stringify(result,"  "))

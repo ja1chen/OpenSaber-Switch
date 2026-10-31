@@ -103,7 +103,7 @@ func exercise() -> void:
 	game.menu.delete_button.text = "Sure?"
 	browser.handle_input(plus(true)); browser.handle_input(plus(false))
 	check(source.starts == 2,"plus cannot change the camera behind a confirmation")
-	game.menu.delete_button.text = "Y  Delete"
+	game.menu.delete_button.text = "Delete"
 	game._settings_button(); await process_frame; browser._refresh_saber_cam()
 	check(not browser.saber_cam_toggle.visible,"camera switch is not shown on Settings")
 	check(not browser.handle_input(plus(true)) and source.starts == 2,"plus in Settings does not toggle the camera")

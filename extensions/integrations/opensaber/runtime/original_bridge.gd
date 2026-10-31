@@ -27,15 +27,8 @@ var game: BeepSaber_Game
 var motion: Node
 var layer := CanvasLayer.new()
 var hint := Label.new()
-var gameplay_hud := Control.new()
-var hud_score := Label.new()
-var hud_combo := Label.new()
-var hud_accuracy := Label.new()
 var song_title_fonts = preload("res://switch_adapter/song_title_fonts.gd").new()
 var feedback := Label.new()
-var control_status := Label.new()
-var control_status_until_msec := 0
-var motion_save_label := Label.new()
 var keyboard_purpose := Label.new()
 var flash := ColorRect.new()
 var panels: Array = []
@@ -66,7 +59,6 @@ var result_menu := Button.new()
 var virtual_elbow_compensation := true
 
 var revisions := {"left": -1, "right": -1}
-var last_feedback_msec := 0
 var feedback_until_msec := 0
 var _start_retry_reason := ""
 var _start_retry_until_msec := 0
@@ -85,6 +77,7 @@ var body_x := 0.0
 var body_y := 0.0
 const CAMERA_DEFAULT_DEPTH := 1.0
 const FORWARD_MOVE_SPEED := 1.0
+const GAMEPLAY_STATS_SCALE := 1.4
 var camera_space_identity := ""
 var position_origin := Vector2.ZERO
 var position_center_pending := false
@@ -168,20 +161,6 @@ func _ready() -> void:
 	flash.size = Vector2(1280,720)
 	flash.color = Color(0,0,0,0)
 	layer.add_child(flash)
-	gameplay_hud.name = "GameplayHUD"
-	gameplay_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(gameplay_hud)
-	for item in [[hud_score,Rect2(28,24,280,42),30],[hud_combo,Rect2(28,70,240,72),24],[hud_accuracy,Rect2(1020,24,232,76),26]]:
-		var label: Label = item[0]
-		label.position = item[1].position
-		label.size = item[1].size
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_font_size_override("font_size",item[2])
-		label.add_theme_color_override("font_outline_color",Color.BLACK)
-		label.add_theme_constant_override("outline_size",5)
-		gameplay_hud.add_child(label)
-	hud_accuracy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	gameplay_hud.hide()
 	hint.hide() # Never flash the bottom control guide during startup or menus.
 	hint.position = Vector2(20,590)
 	hint.size = Vector2(1240,125)
@@ -206,23 +185,6 @@ func _ready() -> void:
 	feedback_box.set_corner_radius_all(8)
 	feedback.add_theme_stylebox_override("normal", feedback_box)
 	layer.add_child(feedback)
-	control_status.position = Vector2(20,80)
-	control_status.size = Vector2(1240,36)
-	control_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	control_status.add_theme_font_size_override("font_size",22)
-	control_status.add_theme_color_override("font_outline_color",Color.BLACK)
-	control_status.add_theme_constant_override("outline_size",5)
-	control_status.hide()
-	layer.add_child(control_status)
-	motion_save_label.name = "MotionSaveStatus"
-	motion_save_label.position = Vector2(340,560)
-	motion_save_label.size = Vector2(600,28)
-	motion_save_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	motion_save_label.add_theme_font_size_override("font_size",18)
-	motion_save_label.add_theme_color_override("font_outline_color",Color.BLACK)
-	motion_save_label.add_theme_constant_override("outline_size",4)
-	motion_save_label.hide()
-	layer.add_child(motion_save_label)
 	keyboard_purpose.position = Vector2(170,366)
 	keyboard_purpose.size = Vector2(940,34)
 	keyboard_purpose.add_theme_font_size_override("font_size",22)
@@ -320,7 +282,17 @@ func _finish_setup() -> void:
 	lan_panel.closed.connect(_local_upload_closed)
 	lan_panel.installed.connect(func(_result: Dictionary) -> void: game.menu._load_playlists())
 
-	# The original score nodes keep their data updates; presentation uses a TV HUD.
+	for stat in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		stat.scale = Vector3.ONE * GAMEPLAY_STATS_SCALE
+	for stat in [game.point_label,game.multiplier_label]:
+		var text_mesh := (stat.mesh as TextMesh).duplicate() as TextMesh
+		text_mesh.font_size = 22
+		text_mesh.pixel_size = 0.005
+		stat.mesh = text_mesh
+	game.percent_indicator.label.font_size = 36
+	game.percent_indicator.label.pixel_size = 0.003
+	game.percent_indicator.get_node("PercentLabel").position.x -= 0.025
+	game.point_label.position.y += 0.22 # Leave space between the score and accuracy ring.
 	game.endscore.position = Vector3(0,1.7,-0.8)
 	game.endscore.scale = Vector3.ONE * 2.3
 	var result_mesh := game.get_node("EndScore") as MeshInstance3D
@@ -649,7 +621,6 @@ func _center_game_position() -> void:
 	game.xr_origin.position.z = 0.0
 	(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(0,1.45,CAMERA_DEFAULT_DEPTH)
 	_reset_position_sweeps()
-	_show_control_status("Position centered")
 
 # A bounded non-VR replacement for room-scale wall avoidance. These are virtual
 # body offsets, never advertised as measured Joy-Con position tracking.
@@ -689,7 +660,6 @@ func _process(dt: float) -> void:
 	last_frame_usec = now_usec
 	_update_tv_presentation()
 	_update_hint_visibility()
-	control_status.visible = Time.get_ticks_msec() < control_status_until_msec and game.gamestate in [game.gamestate_playing, game.gamestate_paused]
 	for panel in panels:
 		panel[1].visible = panel[0].is_visible_in_tree()
 		if lan_panel.visible: panel[1].visible = false
@@ -737,20 +707,17 @@ func _process(dt: float) -> void:
 		frame_sum = 0.0
 		frame_max = 0.0
 		diagnostic_time = 0.0
+	if game.gamestate == game.gamestate_playing:
+		feedback_until_msec = 0
+		flash.color.a = 0.0
+	else:
+		flash.color.a = maxf(0.0,flash.color.a-dt*0.5)
 	feedback.visible = Time.get_ticks_msec() < feedback_until_msec
-	flash.color.a = maxf(0.0,flash.color.a-dt*0.5)
-	var left: Dictionary = camera_motion.side_status("left",Time.get_ticks_msec()) if camera_input != null and not camera_visual_mode else motion.side_status("left")
-	var right: Dictionary = camera_motion.side_status("right",Time.get_ticks_msec()) if camera_input != null and not camera_visual_mode else motion.side_status("right")
-	if game.gamestate == game.gamestate_playing and (not left.get("ready",false) or not right.get("ready",false)):
-		var missing: Array[String] = []
-		if not left.get("ready",false): missing.append("L")
-		if not right.get("ready",false): missing.append("R")
-		control_status.text = "Waiting for controller tracking: " + "/".join(missing)
-		control_status.show()
-	elif control_status.text.begins_with("Waiting for controller tracking:"):
-		control_status_until_msec = 0
-		control_status.hide()
-	hint.text = "D-pad up/down: forward/back | L/ZL: left center | R/ZR: right center | Y: center angle (%s) | X: center position" % _recenter_direction_name()
+	if camera_input != null and not camera_visual_mode:
+		# Status sampling also invalidates expired IMU references.
+		camera_motion.side_status("left",Time.get_ticks_msec())
+		camera_motion.side_status("right",Time.get_ticks_msec())
+	hint.text = "L/ZL: left center | R/ZR: right center | X: center position\nD-pad up/down: forward/back | Y: center angle (%s)" % _recenter_direction_name()
 
 func _update_hint_visibility() -> void:
 	# Only a paused, loaded song shows the bottom control guide. Other labels,
@@ -758,31 +725,16 @@ func _update_hint_visibility() -> void:
 	hint.visible = game.gamestate == game.gamestate_paused and Map.current_info != null and game.song_player.stream != null and game.song_player.stream_paused
 
 func _update_tv_presentation() -> void:
-	# Keep statistics out of the note lane and independent of camera/body motion.
-	game.multiplier_label.hide()
-	game.point_label.hide()
-	game.percent_indicator.hide()
-	gameplay_hud.visible = game.gamestate in [game.gamestate_playing,game.gamestate_paused]
 	result_actions.visible = game.gamestate == game.gamestate_mapcomplete
 	if result_actions.visible:
 		for name in ["Repeat","MainMenu"]:
 			game.endscore.get_node(name).hide()
 		game.endscore.set_buttons_disabled(true)
-	hud_score.text = (game.point_label.mesh as TextMesh).text
-	hud_combo.text = (game.multiplier_label.mesh as TextMesh).text
-	hud_accuracy.text = "Hit rate\n" + game.percent_indicator.label.text
 	var menu_overlay := game.gamestate in [game.gamestate_paused,game.gamestate_mapcomplete,game.gamestate_newhighscore]
 	for saber in [game.left_saber,game.right_saber]:
 		saber.visible = not menu_overlay
 	for ray in [game.left_ui_raycast,game.right_ui_raycast]:
 		ray.hide()
-	motion_save_label.hide()
-	if game.gamestate == game.gamestate_paused and motion.has_method("diagnostic_save_status"):
-		var saved: Dictionary = motion.diagnostic_save_status()
-		if not saved.is_empty():
-			motion_save_label.text = "Motion log saved" if saved.get("ok",false) and saved.get("verified",false) else "Motion log could not be saved"
-			motion_save_label.modulate = Color("b9f3ce") if saved.get("ok",false) else Color("ffd45c")
-			motion_save_label.show()
 
 func _state_changed() -> void:
 	if game.gamestate == game.gamestate_playing:
@@ -919,9 +871,7 @@ func _input(event: InputEvent) -> void:
 		if event.is_action(action):
 			var pressed := Input.is_action_pressed(action)
 			if pressed and not recenter_pressed[side]:
-				var result: Dictionary = _request_recenter(side, true)
-				if side in result.get("completed",[]): cut_feedback(side.to_upper()+" RECENTERED",0,true)
-				else: cut_feedback(side.to_upper()+": "+str(result.get("blocked",{}).get(side,"NOT READY")),0,false)
+				_request_recenter(side, true)
 			recenter_pressed[side] = pressed
 			get_viewport().set_input_as_handled()
 			return
@@ -938,7 +888,7 @@ func _input(event: InputEvent) -> void:
 				game.menu.diff_menu.grab_focus()
 				get_viewport().set_input_as_handled()
 			elif focused == game.menu.diff_menu:
-				game.menu._on_Play_Button_pressed()
+				game.menu.get_node("Play_Button").grab_focus()
 				get_viewport().set_input_as_handled()
 	elif game.gamestate == game.gamestate_mapselection and not game.highscore_keyboard.visible and (event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right")):
 		if online_keyboard.visible or lan_panel.visible or game.menu.playlist_selector.get_popup().visible: return # Nested controls own their focus.
@@ -960,7 +910,7 @@ func _input(event: InputEvent) -> void:
 
 func open_catalog_sources() -> void:
 	if _local_upload_busy():
-		cut_feedback("Wait for local upload cancellation to finish",0,false)
+		show_notice("Wait for local upload cancellation to finish")
 		return
 	if lan_panel.visible: lan_panel.cancel_and_close()
 	game.show_MapSourceDialogs(true)
@@ -970,7 +920,7 @@ func open_catalog_sources() -> void:
 func open_local_upload() -> void:
 	if game.gamestate != game.gamestate_mapselection: return
 	if catalog_panel._download_active or not catalog_panel.downloading.is_empty() or catalog_panel._install_thread != null:
-		cut_feedback("Finish or cancel online downloads before local upload",0,false)
+		show_notice("Finish or cancel online downloads before local upload")
 		return
 	game.show_MapSourceDialogs(false)
 	game.menu.song_preview.stop()
@@ -1073,7 +1023,7 @@ func _can_start_motion(source: Object) -> bool:
 	else:
 		_start_retry_reason = ""
 		_start_override_until_msec = 0
-	cut_feedback(problem,0,false)
+	show_notice(problem)
 	feedback_until_msec = Time.get_ticks_msec() + 4000
 	feedback.show()
 	return false
@@ -1098,12 +1048,10 @@ func start_block_reason(npads: Array, left_ready: bool, right_ready: bool) -> St
 		return "Connect both Joy-Con"
 	return ""
 
-func cut_feedback(kind: String, points: int, success: bool) -> void:
-	feedback.text = kind + ("  +%d" % points if points > 0 else "")
-	feedback.modulate = Color(0.35,1,0.5) if success else Color(1,0.35,0.25)
-	if kind == "OFF-ARROW": feedback.modulate = Color(1,0.8,0.25)
-	last_feedback_msec = Time.get_ticks_msec()
-	feedback_until_msec = last_feedback_msec + 1100
+func show_notice(message: String) -> void:
+	feedback.text = message
+	feedback.modulate = Color(1,0.35,0.25)
+	feedback_until_msec = Time.get_ticks_msec() + 1100
 	flash.color = Color(feedback.modulate.r,feedback.modulate.g,feedback.modulate.b,0.07)
 
 func timing_begin() -> void:
@@ -1163,7 +1111,6 @@ func _cycle_recenter_direction() -> void:
 		saber.set_swingcast_enabled(false)
 		saber.controller.set_meta("switch_pose_valid", false)
 		saber.controller.set_meta("switch_input_motion", false)
-	_show_control_status("Center angle: " + _recenter_direction_name())
 
 func _phone_connected() -> bool:
 	return saber_cam_receiver != null and saber_cam_receiver.status().state == "connected"
@@ -1235,11 +1182,6 @@ func _update_automatic_control_mode(camera_connected: bool) -> void:
 		# valid head arrives instead of carrying over joystick displacement.
 		body_x = 0.0; body_y = 0.0
 		(game.get_node("XROrigin3D/XRCamera3D") as Camera3D).position = Vector3(0,1.45,CAMERA_DEFAULT_DEPTH)
-
-func _show_control_status(text: String) -> void:
-	control_status.text = text
-	control_status_until_msec = Time.get_ticks_msec() + 1600
-	control_status.show()
 
 func _sync_motion_diagnostics() -> void:
 	if not motion.has_method("set_diagnostic_context"): return

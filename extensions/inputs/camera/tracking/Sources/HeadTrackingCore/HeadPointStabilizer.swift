@@ -10,8 +10,10 @@ public struct HeadPointStabilizer: Sendable {
     }
     private var identity:Identity?
     private static func pointFilter() -> AdaptivePointFilter {
-        // Viewpoint stability takes priority over the hand filter's fast-swing response.
-        .init(minimumCutoff: 0.7, motionSensitivity: 2, maximumCutoff: 4, resetAfter: 0.6)
+        // A noisy face box must not activate the hands' fast-swing response.
+        // Every observation still advances the view; stability takes priority here.
+        .init(minimumCutoff: 0.7, motionSensitivity: 2, maximumCutoff: 4,
+              derivativeCutoff: 1, resetAfter: 0.6)
     }
     private var center=Self.pointFilter()
     private var nose=Self.pointFilter()

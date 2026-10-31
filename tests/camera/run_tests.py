@@ -41,7 +41,7 @@ if not a.skip_swift:
     failures = [name for name, outcome in cases if outcome != 'passed']
     expected = ('CameraAdapterTests', 'LiveTrackingStabilityTests', 'SaberVisibilityTests', 'GripAnchorStabilityTests',
                 'GripGeometryTests', 'KnuckleGripTests', 'HandStabilizationTests', 'AdaptivePointFilterTests', 'HeadTrackingCoreTests',
-                'HeadPointStabilizerTests', 'HeadPipelineLifecycleTests', 'CameraPositionTests', 'CameraPositionContinuityTests', 'CameraHandPositionTests', 'CameraPreviewOverlayTests', 'CameraCapturePlanTests', 'CameraBodySpaceTests', 'CameraGameMappingTests', 'FaceScaleTrackerTests', 'IMUAttitudeTests', 'LatestFrameWorkerTests', 'PhoneBroadcasterTests', 'PhoneOrientationTests')
+                'HeadPointStabilizerTests', 'HeadPipelineLifecycleTests', 'CameraPositionTests', 'CameraPositionContinuityTests', 'CameraHandPositionTests', 'CameraHandAuthorityTests', 'CameraPreviewOverlayTests', 'CameraCapturePlanTests', 'CameraBodySpaceTests', 'CameraGameMappingTests', 'CameraIdentityStabilityTests', 'CameraPositionLatencyTests', 'FaceScaleTrackerTests', 'IMUAttitudeTests', 'LatestFrameWorkerTests', 'PhoneBroadcasterTests', 'PhoneOrientationTests')
     missing = [suite for suite in expected if not any(suite in name for name, _ in cases)]
     payload = {'checks': len(cases), 'failures': failures + missing}
     print('CAMERA_STABILITY_RESULT', json.dumps(payload), flush=True)

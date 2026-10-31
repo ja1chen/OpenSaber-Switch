@@ -108,6 +108,30 @@ final class KnuckleGripTests: XCTestCase {
         XCTAssertGreaterThan(changed.point.y,original.point.y)
         XCTAssertNotNil(measure(&estimator,hand(),2))
     }
+    func testNoisyWristSideDoesNotFlipTheEntireOffsetWhileKnucklesStayStill() throws {
+        var estimator = KnuckleGripEstimator()
+        let original = try XCTUnwrap(measure(&estimator,hand(),0))
+        let row = try XCTUnwrap(KnuckleLine.fit(hand(),size:frame().imageSize))
+        let fullFlip = 2*(original.point-row.center).length
+        var previous = original.point
+        for n in 1...20 {
+            var sample = hand()
+            if n%2 == 1 { sample.joints[0].point!.y = 0.67 }
+            let value = try XCTUnwrap(measure(&estimator,sample,n))
+            XCTAssertLessThan(value.point.distance(to:previous),fullFlip*0.4)
+            XCTAssertGreaterThan(value.point.distance(to:previous),0)
+            previous = value.point
+        }
+    }
+    func testOffsetStabilizationDoesNotDelayHandTranslation() throws {
+        var estimator = KnuckleGripEstimator()
+        let original = try XCTUnwrap(measure(&estimator,hand(),0))
+        var moved = hand()
+        for i in moved.joints.indices { moved.joints[i].point = moved.joints[i].point! + Point2(x:0.07,y:0.02) }
+        let value = try XCTUnwrap(measure(&estimator,moved,1))
+        XCTAssertEqual(value.point.x,original.point.x+0.07*frame().imageSize.aspect,accuracy:1e-9)
+        XCTAssertEqual(value.point.y,original.point.y+0.02,accuracy:1e-9)
+    }
     func testLocalPreviewContainsBothAxesAndExpiresThemWithoutAddingNetworkDirection() throws {
         var estimator = KnuckleGripEstimator()
         let value = try XCTUnwrap(measure(&estimator,hand(),0))

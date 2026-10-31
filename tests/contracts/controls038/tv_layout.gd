@@ -42,7 +42,9 @@ func run() -> void:
 	while not game._startup_intro.finished: await frames(1)
 	await frames(5)
 	bridge = game.get_node("SwitchAdapter"); score = root.get_node("Scoreboard")
-	check(not bridge.gameplay_hud.visible,"menu hides gameplay statistics")
+	check(bridge.layer.get_node_or_null("GameplayHUD") == null,"no duplicate 2D gameplay statistics")
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(not node.visible,"menu hides original gameplay statistics")
 	var song_panel: Control = game.main_menu.ui_control
 	var score_panel: Control = game.highscore_canvas.ui_control
 	var song_rect := song_panel.get_global_rect()
@@ -59,27 +61,74 @@ func run() -> void:
 	game._on_BeepSaberMainMenu_difficulty_changed(info,info.difficulty_beatmaps[0].difficulty_rank)
 	await frames()
 	await capture("home")
+	bridge.show_notice("Connect both Joy-Con")
+	bridge.feedback_until_msec = Time.get_ticks_msec()+60000
+	bridge.feedback.show()
 	await game.start_map(info,info.difficulty_beatmaps[0]); await frames(8)
+	check(not bridge.feedback.visible and bridge.feedback_until_msec==0,"menu warnings do not remain on screen after gameplay starts")
 	score.points = 12345; score.combo = 23; score.multiplier = 3
 	score.right_notes = 9; score.wrong_notes = 1
 	score.score_changed.emit(); await frames()
-	check(bridge.gameplay_hud.visible,"playing HUD visible")
-	check(bridge.hud_score.text.contains("12345"),"HUD uses actual score")
-	check(bridge.hud_combo.text.contains("Combo 23") and bridge.hud_combo.text.contains("x 3"),"HUD uses actual combo and multiplier")
-	check(bridge.hud_accuracy.text == "Hit rate\n90%","HUD mirrors original percentage")
-	check(not game.point_label.visible and not game.multiplier_label.visible and not game.percent_indicator.visible,"VR statistics hidden")
-	var safe_lane := Rect2(340,160,600,400)
-	for label in [bridge.hud_score,bridge.hud_combo,bridge.hud_accuracy]:
-		check(not label.get_global_rect().intersects(safe_lane),"HUD outside central lane")
-	var score_rect: Rect2 = bridge.hud_score.get_global_rect()
-	game.get_node("XROrigin3D/XRCamera3D").position += Vector3(0.5,-0.4,0)
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(node.is_visible_in_tree(),"playing shows original gameplay statistics")
+	check((game.point_label.mesh as TextMesh).text.contains("12345"),"original score shows actual points")
+	var multiplier_text: String = (game.multiplier_label.mesh as TextMesh).text
+	check(multiplier_text.contains("Combo 23") and multiplier_text.contains("x 3"),"original label shows combo and multiplier")
+	check(game.percent_indicator.label.text == "90%","original indicator shows accuracy")
+	check(game.point_label.position.is_equal_approx(Vector3(1.5,1.595,-2.5)) and game.multiplier_label.position.is_equal_approx(Vector3(-1.75,1.375,-2.5)) and game.percent_indicator.position.is_equal_approx(Vector3(1.5,1,-2.5)),"original statistics retain their layout with room above the accuracy ring")
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(node.scale.is_equal_approx(Vector3.ONE*1.4),"original gameplay statistic is enlarged consistently")
+	for node in [game.point_label,game.multiplier_label]:
+		check(node.mesh.font_size==22 and is_equal_approx(node.mesh.pixel_size,0.005),"score and combo use adjusted text meshes")
+	check(game.percent_indicator.label.font_size==36 and is_equal_approx(game.percent_indicator.label.pixel_size,0.003),"accuracy uses an adjusted text mesh")
+	var score_bounds: AABB = game.point_label.get_aabb()
+	var ring_bounds: AABB = game.percent_indicator.get_aabb()
+	check(game.point_label.to_global(score_bounds.position).y > game.percent_indicator.to_global(ring_bounds.end).y,"enlarged score remains above the accuracy ring")
+	var stats_camera: Camera3D = game.get_node("XROrigin3D/XRCamera3D")
+	var score_bottom := stats_camera.unproject_position(game.point_label.to_global(Vector3(0,score_bounds.position.y,0)))
+	var ring_top := stats_camera.unproject_position(game.percent_indicator.to_global(Vector3(0,ring_bounds.end.y,0)))
+	check(ring_top.y-score_bottom.y >= 7.0,"score and accuracy ring have a visible gap at the default camera")
+	score.right_notes = 10; score.wrong_notes = 0
+	score.score_changed.emit(); await frames()
+	var percent_label := game.percent_indicator.get_node("PercentLabel") as MeshInstance3D
+	var percent_bounds := percent_label.get_aabb()
+	check(is_equal_approx(percent_label.position.x,-0.025),"accuracy text is slightly left of the ring center")
+	var text_center := stats_camera.unproject_position(percent_label.to_global(percent_bounds.get_center()))
+	var ring_center := stats_camera.unproject_position(game.percent_indicator.global_position)
+	check(absf(text_center.x-ring_center.x) < 5.0,"100 percent appears centered inside the ring from the default camera")
+	var corner := Vector2(maxf(absf(percent_bounds.position.x+percent_label.position.x),absf(percent_bounds.end.x+percent_label.position.x)),maxf(absf(percent_bounds.position.y+percent_label.position.y),absf(percent_bounds.end.y+percent_label.position.y)))
+	check(game.percent_indicator.label.text == "100%" and corner.length() < ring_bounds.size.x*sqrt(0.125),"100 percent fits inside the accuracy ring (corner %.3f, radius %.3f)" % [corner.length(),ring_bounds.size.x*sqrt(0.125)])
+	await capture("playing-perfect")
+	score.right_notes = 9; score.wrong_notes = 1
+	score.score_changed.emit(); await frames()
+	check(not bridge.feedback.visible and bridge.flash.color.a == 0.0,"gameplay has no added feedback banner or flash")
+	var camera: Camera3D = game.get_node("XROrigin3D/XRCamera3D")
+	var feedback_rect: Rect2 = bridge.feedback.get_global_rect()
+	bridge.set_physics_process(false)
+	var camera_position := camera.position
+	var near_size := camera.unproject_position(Vector3(0.1,1.4,-0.8)).distance_to(camera.unproject_position(Vector3(-0.1,1.4,-0.8)))
+	camera.position.z = 2.3
 	await frames()
-	check(bridge.hud_score.get_global_rect() == score_rect,"HUD stays fixed during camera movement")
+	var far_size := camera.unproject_position(Vector3(0.1,1.4,-0.8)).distance_to(camera.unproject_position(Vector3(-0.1,1.4,-0.8)))
+	check(bridge.feedback.get_global_rect() == feedback_rect and feedback_rect.size == Vector2(1000,54),"2D menu notice keeps its size when camera depth changes")
+	check(near_size > far_size,"world-space score text grows with the closer camera")
+	camera.position = camera_position
+	bridge.set_physics_process(true)
 	check_weapons(false,"playing")
 	await capture("playing")
-	game._transition_game_state(game.gamestate_paused); await frames()
+	score.points_awarded.emit(Vector3(0,1.4,-0.8),"100")
+	await frames(10)
+	var floating_index: int = posmod(game.points_label_driver.current_point_label-1,4)
+	check(game.points_label_driver.points_label[floating_index].text_mesh.text == "100" and not bridge.feedback.visible,"original floating score appears without an added banner")
+	await capture("playing-original-score")
+	game._transition_game_state(game.gamestate_paused)
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(node.visible,"pause immediately shows the original statistics")
+	await frames()
 	check_weapons(true,"paused")
-	check(bridge.gameplay_hud.visible and bridge.hint.visible,"pause retains statistics and bottom instructions")
+	check(bridge.hint.visible,"pause shows bottom instructions")
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(node.is_visible_in_tree(),"pause retains original statistics")
 	var pause_panel = game.pause_menu.ui_control
 	var continue_button: Button = pause_panel.get_node("continue")
 	var restart_button: Button = pause_panel.get_node("restart")
@@ -88,9 +137,10 @@ func run() -> void:
 	check(continue_button.get_theme_color("font_color") == Color("082725"),"focused item uses dark contrasting text")
 	check(restart_button.get_theme_stylebox("normal").bg_color == Color("161f2b"),"unselected item stays dark")
 	await capture("paused")
-	check(bridge.hint.text == "D-pad up/down: forward/back | L/ZL: left center | R/ZR: right center | Y: center angle (Forward) | X: center position","pause guide shows movement, L/R and Y angle with X last on one line")
+	check(bridge.hint.text == "L/ZL: left center | R/ZR: right center | X: center position\nD-pad up/down: forward/back | Y: center angle (Forward)","pause guide shows recenter controls on the first line and movement and angle on the second")
 	var hint_font: Font = bridge.hint.get_theme_font("font")
 	var hint_size: int = bridge.hint.get_theme_font_size("font_size")
+	check(hint_font.get_height(hint_size)*2 <= bridge.hint.size.y and bridge.hint.get_global_rect().end.y <= 720,"both pause instruction lines fit on screen")
 	for line: String in bridge.hint.text.split("\n"):
 		check(hint_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,hint_size).x<=bridge.hint.size.x,"pause instructions fit without clipping")
 	await tap(JOY_BUTTON_Y)
@@ -98,8 +148,10 @@ func run() -> void:
 	for mode in ["diagonal","up","auto","down","forward"]:
 		await tap(JOY_BUTTON_X)
 		check(bridge.recenter_direction == mode and root.gui_get_focus_owner() == continue_button,"Y changes the angle without moving pause focus: "+mode)
-		check(bridge.hint.text.contains("Y: center angle ("+bridge._recenter_direction_name()+")") and bridge.hint.text.ends_with("X: center position"),"current angle is visible and X remains last: "+mode)
-		check(not bridge.hint.text.contains("\n") and hint_font.get_string_size(bridge.hint.text,HORIZONTAL_ALIGNMENT_LEFT,-1,hint_size).x <= bridge.hint.size.x,"every angle hint fits on one line: "+mode)
+		var lines: PackedStringArray = bridge.hint.text.split("\n")
+		check(lines.size()==2 and lines[0].ends_with("X: center position") and lines[1].ends_with("Y: center angle ("+bridge._recenter_direction_name()+")"),"current angle remains on the second line: "+mode)
+		for line: String in lines:
+			check(hint_font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,hint_size).x <= bridge.hint.size.x,"pause hint line fits for angle: "+mode)
 	await capture("paused-native")
 	await tap(JOY_BUTTON_Y)
 	var paused_depth: float = game.xr_origin.position.z
@@ -117,7 +169,10 @@ func run() -> void:
 	game._transition_game_state(game.gamestate_paused); await frames()
 	check(root.gui_get_focus_owner() == continue_button,"next pause resets focus to Continue")
 	game._transition_game_state(game.gamestate_playing); await frames()
-	game._on_song_ended(); await frames()
+	game._on_song_ended()
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(not node.visible,"result immediately hides gameplay statistics")
+	await frames()
 	check(game.gamestate == game.gamestate_mapcomplete,"new record goes directly to results")
 	check(bridge.result_repeat.is_visible_in_tree() and root.gui_get_focus_owner()==bridge.result_repeat,"Repeat available after record save")
 	var result_title: TextMesh = game.endscore.get_node("NameLabel").mesh
@@ -134,7 +189,8 @@ func run() -> void:
 	check(records[0].score == 12345 and records[0].player_name == "Switch Player","record persisted under default name")
 	check(records.size() == 2 and records[1].player_name == "Existing Player","prior record preserved")
 	check_weapons(true,"new record")
-	check(not bridge.gameplay_hud.visible,"result hides gameplay HUD")
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(not node.visible,"result hides gameplay statistics")
 	if not screenshot_dir.is_empty(): await frames(330)
 	await capture("new-record")
 	game._transition_game_state(game.gamestate_mapcomplete); await frames()
@@ -144,8 +200,14 @@ func run() -> void:
 	await capture("result")
 	game._restart_button(); await frames(8)
 	check_weapons(false,"retry")
-	check(bridge.gameplay_hud.visible,"retry restores statistics")
-	game._main_menu_button(); await frames()
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(node.visible,"retry restores original statistics")
+	game._main_menu_button()
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(not node.visible,"menu transition immediately hides original statistics")
+	await frames()
+	for node in [game.point_label,game.multiplier_label,game.percent_indicator]:
+		check(not node.visible,"return to menu hides original statistics")
 	game.menu._on_Search_Button_button_up(); await frames()
 	check(game.highscore_keyboard.visible and bridge.keyboard_purpose.visible,"song search keyboard remains available")
 	print("TV_LAYOUT_RESULT " + JSON.stringify({"checks":checks,"failures":failures,"hardware_verified":false}))

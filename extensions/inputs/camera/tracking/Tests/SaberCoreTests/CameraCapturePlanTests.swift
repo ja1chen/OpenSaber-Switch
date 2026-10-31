@@ -5,6 +5,16 @@ final class CameraCapturePlanTests: XCTestCase {
     private func format(_ width: Int, _ height: Int, _ rates: ClosedRange<Double>...) -> CameraCapturePlan.Format {
         .init(width: width, height: height, frameRateRanges: rates)
     }
+    func testTinySixtyFPSFormatsDoNotDisplaceUsefulTrackingResolution() throws {
+        let plan = try XCTUnwrap(CameraCapturePlan.select(from:[
+            format(192,144,1...60),format(320,240,1...60),format(640,480,1...60),format(1280,960,1...60)]))
+        XCTAssertEqual(plan.formatIndex,2)
+        XCTAssertEqual(plan.outputWidth,640); XCTAssertEqual(plan.outputHeight,480)
+        let wide = try XCTUnwrap(CameraCapturePlan.select(from:[format(192,144,1...60),format(1280,720,1...60)]))
+        XCTAssertEqual(wide.outputWidth,640); XCTAssertEqual(wide.outputHeight,360)
+        let fallback = try XCTUnwrap(CameraCapturePlan.select(from:[format(192,144,1...60),format(320,240,1...60)]))
+        XCTAssertEqual(fallback.outputWidth,320); XCTAssertEqual(fallback.outputHeight,240)
+    }
     func testSelectsSupportedSixtyFPSInsteadOfPresetThirtyFPS() throws {
         let plan = try XCTUnwrap(CameraCapturePlan.select(from: [
             format(640, 480, 1...30), format(1280, 960, 30...60), format(1920, 1080, 1...60)]))

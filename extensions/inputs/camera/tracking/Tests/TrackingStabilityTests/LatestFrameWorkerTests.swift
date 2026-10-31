@@ -3,6 +3,17 @@ import TrackingStability
 
 @MainActor
 final class LatestFrameWorkerTests: XCTestCase {
+    func testOneFrameIsDeliveredWithoutSubmittingAnyFollowingFrames() {
+        let done = DispatchSemaphore(value:0)
+        let worker = LatestFrameWorker<Int,Int>(label:"synthetic.single", process:{ $0 }, deliver:{ value in
+            XCTAssertFalse(Thread.isMainThread)
+            XCTAssertEqual(value,1)
+            done.signal()
+        })
+        worker.start(); defer { worker.stop() }
+        XCTAssertTrue(worker.submit(1))
+        XCTAssertEqual(done.wait(timeout:.now()+3),.success)
+    }
     func testOnlyLatestPendingFrameSurvivesAndDeliveryDoesNotNeedMain() {
         let entered = DispatchSemaphore(value:0), release = DispatchSemaphore(value:0), done = DispatchSemaphore(value:0)
         let lock = NSLock()

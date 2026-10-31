@@ -2,18 +2,31 @@ import XCTest
 import TrackingStability
 
 final class AdaptivePointFilterTests:XCTestCase {
+    func testFirstSampleIsImmediateAndItsStateIsRetainedAfterReturning() throws {
+        var filter = AdaptivePointFilter(derivativeCutoff:8)
+        let first = try XCTUnwrap(filter.update(x:0.2,y:0.3,time:1))
+        XCTAssertEqual(first.x,0.2); XCTAssertEqual(first.y,0.3)
+        let next = try XCTUnwrap(filter.update(x:0.21,y:0.3,time:1+1.0/60))
+        XCTAssertGreaterThan(next.x,first.x)
+        XCTAssertLessThan(next.x,0.21)
+        let third = try XCTUnwrap(filter.update(x:0.21,y:0.3,time:1+2.0/60))
+        XCTAssertGreaterThan(third.x,next.x)
+        XCTAssertLessThan(third.x,0.21)
+    }
     func testStationaryNoiseIsReducedAtTypicalRecognitionRates() {
-        for fps in [15.0,30.0] {
-            var filter=AdaptivePointFilter(),rawEnergy=0.0,filteredEnergy=0.0
-            for n in 0..<180 {
-                let noise=(n%2 == 0 ? 1.0:-1.0)*0.003
-                let value=filter.update(x:0.5+noise,y:0.4-noise,time:Double(n)/fps)!
-                if n>=20 {
-                    rawEnergy += noise*noise
-                    filteredEnergy += pow(value.x-0.5,2)
+        for derivativeCutoff in [1.0,8.0] {
+            for fps in [15.0,30.0,60.0,120.0] {
+                var filter=AdaptivePointFilter(derivativeCutoff:derivativeCutoff),rawEnergy=0.0,filteredEnergy=0.0
+                for n in 0..<180 {
+                    let noise=(n%2 == 0 ? 1.0:-1.0)*0.003
+                    let value=filter.update(x:0.5+noise,y:0.4-noise,time:Double(n)/fps)!
+                    if n>=20 {
+                        rawEnergy += noise*noise
+                        filteredEnergy += pow(value.x-0.5,2)
+                    }
                 }
+                XCTAssertLessThan(filteredEnergy,rawEnergy*0.35)
             }
-            XCTAssertLessThan(filteredEnergy,rawEnergy*0.35)
         }
     }
     func testFastMovementRespondsWithoutWaitingForAnotherFrame() {

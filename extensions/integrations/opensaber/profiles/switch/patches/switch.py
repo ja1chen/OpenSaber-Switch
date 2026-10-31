@@ -269,21 +269,42 @@ func _play_selected_song_preview() -> void:
     # Last-play metadata is additive to the legacy per-difficulty count records.
     def recent_play_history(s):
      s=sub(s,'\tfor count in key_dict.values():\n\t\ttotal += count','\tfor rank in key_dict:\n\t\tif str(rank).is_valid_int(): total += int(key_dict[rank])')
+     s=sub(s,'var _pc_table: Dictionary = {}','var _pc_table: Dictionary = {}\nvar _recent_play_order := 0.0')
+     s=sub(s,'func clear_table() -> void:\n\t_pc_table = {}','func clear_table() -> void:\n\t_pc_table = {}\n\t_recent_play_order = 0.0')
+     s=sub(s,'\t\t\t_pc_table = json_res','\t\t\t_pc_table = json_res\n\t\t\t_update_recent_play_order()')
      s += """
 # Record accepted starts, including songs later abandoned; completion counts stay unchanged.
 func mark_played(map_info: MapInfo) -> void:
+\t# Godot NX's UTC date path uses time(nullptr); its direct Unix-time API returns zero.
+\tvar utc := Time.get_datetime_dict_from_system(true)
+\t_record_played_at(map_info, float(Time.get_unix_time_from_datetime_dict(utc)))
+
+func _update_recent_play_order() -> void:
+\t_recent_play_order = 0.0
+\tfor value: Variant in _pc_table.values():
+\t\tif value is Dictionary:
+\t\t\t_recent_play_order = maxf(_recent_play_order, _recent_history_number(value, "_last_played_order"))
+
+func _record_played_at(map_info: MapInfo, unix_time: float) -> void:
+\t_recent_play_order += 1.0
 \tvar song_key := map_info.get_key()
 \tvar entry := Utils.get_dict(_pc_table, song_key, {})
 \t_pc_table[song_key] = entry
-\tentry["_last_played"] = Time.get_unix_time_from_system()
+\tentry["_last_played_order"] = _recent_play_order
+\tif unix_time > 0.0: entry["_last_played"] = unix_time
 \tsave_table()
 
-func get_last_played(map_info: MapInfo) -> float:
-\tvar entry := Utils.get_dict(_pc_table, map_info.get_key(), {})
-\tvar value: Variant = entry.get("_last_played", 0.0)
+func _recent_history_number(entry: Dictionary, key: String) -> float:
+\tvar value: Variant = entry.get(key, 0.0)
 \tif (value is float or value is int) and is_finite(float(value)):
 \t\treturn maxf(0.0, float(value))
 \treturn 0.0
+
+func get_last_played(map_info: MapInfo) -> float:
+\treturn _recent_history_number(Utils.get_dict(_pc_table, map_info.get_key(), {}), "_last_played")
+
+func get_last_played_order(map_info: MapInfo) -> float:
+\treturn _recent_history_number(Utils.get_dict(_pc_table, map_info.get_key(), {}), "_last_played_order")
 """
      return s
     edit('game/scripts/PlayCountTable.gd',recent_play_history)
@@ -296,8 +317,11 @@ func get_last_played(map_info: MapInfo) -> float:
 \t\t\t# Stable sort leaves ties/never-played songs in normal library order.
 \t\t\tvar indexed: Array = []
 \t\t\tfor i in recent.size():
-\t\t\t\tindexed.append({"song": recent[i], "time": PlayCount.get_last_played(recent[i]), "index": i})
-\t\t\tindexed.sort_custom(func(a, b): return a.time > b.time if a.time != b.time else a.index < b.index)
+\t\t\t\tindexed.append({"song": recent[i], "order": PlayCount.get_last_played_order(recent[i]), "time": PlayCount.get_last_played(recent[i]), "index": i})
+\t\t\tindexed.sort_custom(func(a, b):
+\t\t\t\tif a.order != b.order: return a.order > b.order
+\t\t\t\tif a.time != b.time: return a.time > b.time
+\t\t\t\treturn a.index < b.index)
 \t\t\tfor i in indexed.size(): recent[i] = indexed[i].song
 \t\t\t_set_cur_playlist(recent)
 \t\tPlaylistOptions.AllSongs:""")
@@ -388,13 +412,6 @@ text = "Hide Center Walls:"
     edit('game/BeepSaber_Game.gd',lambda s:sub(s,'\tsong_player.play(0.0)','\tget_tree().call_group("switch_feedback", "timing_begin")\n\tsong_player.play(0.0)'))
     edit('game/Cuttable.gd',lambda s:sub(s,'\ttransform.origin.z += speed * delta','\tvar previous_z := transform.origin.z\n\ttransform.origin.z += speed * delta\n\tif self is BeepCube and previous_z < 0.0 and transform.origin.z >= 0.0:\n\t\tget_tree().call_group("switch_feedback", "timing_event", "reference", self)'))
 
-    def cube(s):
-     s=s.replace('\tScoreboard.reset_combo()','\tScoreboard.reset_combo()\n\tget_tree().call_group("switch_feedback", "cut_feedback", "MISS", 0, false)',1)
-     s=s.replace('\t\tScoreboard.note_cut(', '\t\tvar before := Scoreboard.points\n\t\tScoreboard.note_cut(',1)
-     s=s.replace('\t\tcutted.emit(true)','\t\tget_tree().call_group("switch_feedback", "cut_feedback", "HIT" if cut_angle_accuracy > 0.0 else "OFF-ARROW", Scoreboard.points - before, true)\n\t\tcutted.emit(true)',1)
-     s=s.replace('\t\tcutted.emit(false)','\t\tget_tree().call_group("switch_feedback", "cut_feedback", "WRONG COLOR", 0, false)\n\t\tcutted.emit(false)',1)
-     return s
-    edit('game/BeepCube/BeepCube.gd',cube)
     edit('game/BeepCube/BeepCube.gd',lambda s:sub(sub(s,'\tslice_particles.reset()\n\tmi.visible = true','\tslice_particles.reset()\n\tmi.visible = true\n\tget_tree().call_group("switch_feedback", "timing_spawn", self)'), 'func on_miss() -> void:\n','func on_miss() -> void:\n\tget_tree().call_group("switch_feedback", "timing_event", "miss", self)\n'))
     # Synchronize actual approach geometry and score reference using one cached
     # physics clock. Walls retain the body plane; blade-cut objects use HIT_Z.
@@ -420,7 +437,7 @@ text = "Hide Center Walls:"
      'clampf((1.0 - absf(global_transform.origin.z)) / 0.5, 0.0, 1.0)',
      'preload("res://switch_adapter/song_timing.gd").beat_accuracy(global_transform.origin.z)'),
      '\t\tScoreboard.note_cut(transform.origin, beat_accuracy, cut_angle_accuracy, cut_distance_accuracy, travel_distance_factor)',
-     '\t\tScoreboard.note_cut(transform.origin, beat_accuracy, cut_angle_accuracy, cut_distance_accuracy, travel_distance_factor)\n\t\tget_tree().call_group("switch_feedback", "timing_score", self, saber_type, {"timing_points":beat_accuracy*50.0,"direction_points":cut_angle_accuracy*50.0,"center_points":cut_distance_accuracy*50.0,"base_points":roundf((beat_accuracy+cut_angle_accuracy+cut_distance_accuracy)*50.0*(1.0+travel_distance_factor)),"awarded_points":Scoreboard.points-before})'))
+     '\t\tvar before := Scoreboard.points\n\t\tScoreboard.note_cut(transform.origin, beat_accuracy, cut_angle_accuracy, cut_distance_accuracy, travel_distance_factor)\n\t\tget_tree().call_group("switch_feedback", "timing_score", self, saber_type, {"timing_points":beat_accuracy*50.0,"direction_points":cut_angle_accuracy*50.0,"center_points":cut_distance_accuracy*50.0,"base_points":roundf((beat_accuracy+cut_angle_accuracy+cut_distance_accuracy)*50.0*(1.0+travel_distance_factor)),"awarded_points":Scoreboard.points-before})'))
     def sync_wall(s):
      s=sub(s,'var despawn_z: float','var beat: float\nvar half_depth: float\n\nfunc _init() -> void:\n\tprocess_physics_priority = -60\n\nvar despawn_z: float')
      s=sub(s,'\ttransform.origin.z += speed * delta','\tif not Map.playback_clock_ready or Map.current_info == null: return\n\ttransform.origin.z = preload("res://switch_adapter/song_timing.gd").body_z(beat, Map.current_info.beats_per_minute, Map.song_time_s) - half_depth')
@@ -454,8 +471,6 @@ text = "Hide Center Walls:"
      '\t\tvar travel_distance_factor := controller.movement_aabb.get_longest_axis_size()\n\t\ttravel_distance_factor = clampf((travel_distance_factor-0.5)/0.5, 0.0, 1.0)',
      '\t\tvar travel_distance_factor: float = preload("res://switch_adapter/virtual_arm_score_guard.gd").travel_distance_factor(controller)'))
 
-    edit('game/Bomb/Bomb.gd',lambda s:s.replace('\tScoreboard.bad_cut(transform.origin)','\tScoreboard.bad_cut(transform.origin)\n\tget_tree().call_group("switch_feedback", "cut_feedback", "BOMB", 0, false)'))
-    edit('game/BeepSaber_Game.gd',lambda s:s.replace('\t\tsong_player.volume_db = -15.0','\t\tget_tree().call_group("switch_feedback", "cut_feedback", "WALL: DODGE / DUCK", 0, false)\n\t\tsong_player.volume_db = -15.0'))
     edit('game/sabers/default/tail.gd',lambda s:s.replace('\tremove_child(mesh)\n\tget_tree().get_root().add_child.call_deferred(mesh)','\tmesh.top_level = true\n\tmesh.global_transform = Transform3D.IDENTITY'))
     # Unparented UI templates must live until final destruction, not reparent exit_tree.
     for path,var in [('game/ui/NameSelector/NameSelector.gd','_base_button'),('game/HighscorePanel.gd','_base_row')]:

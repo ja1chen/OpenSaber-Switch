@@ -15,26 +15,20 @@ public struct CameraGameMapping {
     private var scaleContinuity: String?
     private var epoch: UInt64 = 0
     private var revision: UInt64 = 0
-    private var view = Point2(x: 0, y: 0)
-    private var viewTime: Double?
 
     public init() {}
 
-    public mutating func map(_ image: CameraPacket, now: Double) -> CameraPacket {
+    public mutating func map(_ image: CameraPacket, now _: Double) -> CameraPacket {
         let space = image.body_space
         let identity = "\(image.session)/\(space?.epoch ?? 0)/\(space?.aspect ?? 1)"
         if identity != geometry {
             geometry = identity; height = nil; origin = nil; scaleContinuity = nil
-            view = .init(x: 0, y: 0); viewTime = nil
             epoch += 1; revision += 1
         }
         if let space, let next = space.head_height {
             height = next
             if origin == nil, let head = image.head {
                 origin = normalized(head.position, aspect: space.aspect, height: next)
-                // The image fallback and the calibrated origin are different
-                // coordinate spaces; never ease an old-space head through the new one.
-                view = .init(x: 0, y: 0); viewTime = nil
                 epoch += 1; revision += 1
             }
             if scaleContinuity != space.continuity {
@@ -62,17 +56,11 @@ public struct CameraGameMapping {
         }
         result.left = hand(image.left); result.right = hand(image.right)
         if var head = image.head {
-            let target = mapped(head.position, head: true)
-            // Move the existing 45 ms follow and 2 game-units/s speed limit off
-            // the game thread. Repeated publications advance toward the latest
-            // target without refreshing its actual observation age.
-            let dt = viewTime.map { min(0.05, max(0, now-$0)) } ?? 1.0/60
-            let difference = target-view
-            let step = difference * (1-exp(-dt/0.045))
-            let length = hypot(step.x, step.y)
-            view = view + step * (length > 0 ? min(1, 2*dt/length) : 0)
-            viewTime = now
-            head.position = [view.x, view.y]
+            // HeadPointStabilizer already filtered this observation at capture
+            // time. Map it immediately, including the first uncalibrated point;
+            // unrelated hand publications must not advance another head filter.
+            let point = mapped(head.position, head: true)
+            head.position = [point.x, point.y]
             result.head = head
         }
         return result

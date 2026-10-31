@@ -12,13 +12,18 @@ public struct CameraPositionTracking {
         gameMapping.map(preview, now: now)
     }
     private enum Source { case body, hand }
+    private static func pointFilter() -> AdaptivePointFilter {
+        // Adapt to starts and reversals without waiting for a slow velocity
+        // estimate, while retaining the stationary position smoothing.
+        .init(derivativeCutoff: 8)
+    }
     private struct Geometry: Equatable {
         var session: String
         var size: ImageSize
         var orientation: Int
     }
     private struct Track {
-        var filter = AdaptivePointFilter()
+        var filter = CameraPositionTracking.pointFilter()
         var beforeLatest: AdaptivePointFilter?
         var point: Point2?
         var time = -Double.infinity
@@ -31,6 +36,8 @@ public struct CameraPositionTracking {
     private var geometryTime = -Double.infinity
     private var tracks: [HandSide: Track] = [:]
     private var lastBodyFrame: HandObservationFrame?
+    private var rawBodyFrame: HandObservationFrame?
+    private var lastBodyMeasurements: [HandSide:(Point2,Double,Bool)] = [:]
     private var lastHandFrame: HandObservationFrame?
     private var head: HeadTrackingFrame?
     private var heldHead: HeadTrackingFrame?
@@ -39,12 +46,19 @@ public struct CameraPositionTracking {
     private var spaceEpoch: UInt64 = 0
     private var faceScale = FaceScaleTracker()
     private var handEstimator = HandPositionEstimator()
+    private var bodyAssociation = HandAssociation()
+    private var armFallback = CameraArmFallback()
     private var bodyGripOffsets: [HandSide: Point2] = [:]
+    private var handGripOffsets: [HandSide: Point2] = [:]
+    private var handReferences: [HandSide: (time: Double, confidence: Double)] = [:]
     private var bodyGripIdentities: [HandSide: UInt64] = [:]
     private var pendingContinuityReset: Set<HandSide> = []
     public private(set) var gripGuides: [CameraGripGuide] = []
     public private(set) var bodyCoincidentFrames = 0
     public private(set) var handAmbiguousFrames = 0
+    public private(set) var handLabelDisagreements = 0
+    public private(set) var handDuplicateObservations = 0
+    public private(set) var armEstimatedPoints = 0
     public init() {}
 
     private mutating func adopt(session: String, size: ImageSize, orientation: Int, time: Double, allowNewSession: Bool = false) -> Bool {
@@ -55,8 +69,10 @@ public struct CameraPositionTracking {
             if geometry?.session == session && time <= geometryTime { return false }
             geometry = next; geometryTime = time
             tracks = [:]; head = nil; heldHead = nil; lastBodyFrame = nil; lastHandFrame = nil
-            faceScale = FaceScaleTracker(); handEstimator = HandPositionEstimator()
-            bodyGripOffsets = [:]; bodyGripIdentities = [:]; pendingContinuityReset = []
+            faceScale = FaceScaleTracker(); handEstimator = HandPositionEstimator(); bodyAssociation.reset()
+            armFallback = CameraArmFallback(); rawBodyFrame = nil; lastBodyMeasurements = [:]
+            bodyGripOffsets = [:]; handGripOffsets = [:]; handReferences = [:]
+            bodyGripIdentities = [:]; pendingContinuityReset = []
             gripGuides = []; generation += 1; spaceEpoch += 1
         }
         geometryTime = max(geometryTime, time)
@@ -100,19 +116,49 @@ public struct CameraPositionTracking {
         let body = selectedBody(frame)
         frame.bodies = body.isEmpty ? [] : [body]
         frame.quality = body.isEmpty ? .noPerson : .singlePerson
-        lastBodyFrame = frame
-        var measured: [HandSide: (Point2, Double, Bool)] = [:]
-        for side in HandSide.allCases {
+        rawBodyFrame = frame
+        // Body wrist labels can flip too. Use the same continuous assignment
+        // policy as hand observations before applying each hand's learned grip offset.
+        var associationFrame = frame
+        associationFrame.bodies = []
+        associationFrame.hands = HandSide.allCases.enumerated().compactMap { index, side in
             guard let joint = body.first(where: { $0.name == side.rawValue+"Wrist" }),
-                  let point = joint.point, let confidence = joint.confidence, confidence >= 0.30 else { continue }
-            let wrist = Point2(x: point.x * frame.imageSize.aspect, y: point.y)
-            let offset = bodyGripOffsets[side]
-            measured[side] = (bounded(wrist + (offset ?? .init(x: 0, y: 0)), aspect: frame.imageSize.aspect), confidence, offset != nil)
+                  let point = joint.point, let confidence = joint.confidence, confidence >= 0.30 else { return nil }
+            return ObservedHand(index:index,chirality:side,joints:[.init(.wrist,point,confidence)])
         }
-        if let l = measured[.left]?.0, let r = measured[.right]?.0,
-           l.distance(to: r)*Double(frame.imageSize.height) <= 2 { bodyCoincidentFrames += 1 }
+        let matches = bodyAssociation.associate(associationFrame,time:frame.captureTime,
+            minimumConfidence:0.30,allowCloseIdentities:true)
+        var associatedBody = body.filter { $0.name != "leftWrist" && $0.name != "rightWrist" }
+        var measured: [HandSide: (Point2, Double, Bool)] = [:]
+        for match in matches {
+            let side = match.side, label = HandSide.allCases[match.index]
+            guard var joint = body.first(where: { $0.name == label.rawValue+"Wrist" }),
+                  let point = joint.point, let confidence = joint.confidence, confidence >= 0.30 else { continue }
+            joint.name = side.rawValue+"Wrist"; associatedBody.append(joint)
+            let wrist = Point2(x: point.x * frame.imageSize.aspect, y: point.y)
+            let offset = bodyGripOffsets[side] ?? handGripOffsets[side]
+            let grip = bounded(wrist + (offset ?? .init(x: 0, y: 0)), aspect: frame.imageSize.aspect)
+            measured[side] = (grip,confidence,offset != nil)
+            if side == label {
+                armFallback.learn(side:side,point:grip,confidence:confidence,isGrip:offset != nil,
+                                  body:body,aspect:frame.imageSize.aspect)
+            }
+        }
+        for side in HandSide.allCases where measured[side] == nil {
+            if let estimate = armFallback.estimate(side:side,body:body,aspect:frame.imageSize.aspect) {
+                measured[side] = (bounded(estimate.0,aspect:frame.imageSize.aspect),estimate.1,estimate.2)
+                armEstimatedPoints += 1
+            }
+        }
+        frame.bodies = associatedBody.isEmpty ? [] : [associatedBody]
+        lastBodyFrame = frame
+        lastBodyMeasurements = measured
+        let rawWrists = associationFrame.hands.compactMap { $0.joint(.wrist,minimum:0.30) }
+        if rawWrists.count == 2,
+           Point2(x:(rawWrists[0].x-rawWrists[1].x)*Double(frame.imageSize.width),
+                  y:(rawWrists[0].y-rawWrists[1].y)*Double(frame.imageSize.height)).length <= 2 { bodyCoincidentFrames += 1 }
         // Close labelled wrists are still observations; their proximity does not stop either source.
-        update(measured, frame: frame, source: .body)
+        update(measured, frame: frame, source: .body, now: arrival)
         return true
     }
 
@@ -127,24 +173,55 @@ public struct CameraPositionTracking {
         lastHandFrame = input
         var frame = input
         frame.bodies = []
-        if let body = lastBodyFrame, abs(body.captureTime-frame.captureTime) < 0.005 { frame.bodies = body.bodies }
+        if let body = rawBodyFrame, abs(body.captureTime-frame.captureTime) < 0.005 { frame.bodies = body.bodies }
         frame.quality = frame.bodies.isEmpty ? .noPerson : .singlePerson
         let hands = handEstimator.measure(frame)
         if handEstimator.ambiguous { handAmbiguousFrames += 1 }
+        handLabelDisagreements += handEstimator.labelDisagreements
+        handDuplicateObservations += handEstimator.duplicateObservations
         gripGuides = hands.values.compactMap(\.guide)
+        // An explicit missing-hand result releases the body immediately. This
+        // does not erase the last accepted position or change its observation age.
+        for side in HandSide.allCases where hands[side] == nil { handReferences[side] = nil }
         var measured: [HandSide: (Point2, Double, Bool)] = [:]
         for (side, hand) in hands {
             let changedIdentity = bodyGripIdentities[side].map { $0 != hand.identity } ?? false
-            if changedIdentity { bodyGripOffsets[side] = nil }
+            if changedIdentity { bodyGripOffsets[side] = nil; handGripOffsets[side] = nil }
             bodyGripIdentities[side] = hand.identity
             if changedIdentity || hand.resetContinuity { pendingContinuityReset.insert(side) }
             // A slower hand model can teach a grip offset without rewinding a newer body position.
-            if hand.isGrip { bodyGripOffsets[side] = hand.point-hand.wrist }
-            let offset = bodyGripOffsets[side]
+            if hand.isGrip {
+                handGripOffsets[side] = hand.point-hand.wrist
+                // The two Vision models do not place their wrist at exactly the
+                // same coordinate. Calibrate the body origin from the same image,
+                // rather than alternating two different origins every frame.
+                if let body = lastBodyFrame, abs(body.captureTime-frame.captureTime) < 0.005,
+                   let joint = body.bodies.first?.first(where: { $0.name == side.rawValue+"Wrist" }),
+                   let point = joint.point, (joint.confidence ?? 0) >= 0.30 {
+                    bodyGripOffsets[side] = hand.point-Point2(x:point.x*frame.imageSize.aspect,y:point.y)
+                }
+            }
+            let offset = handGripOffsets[side]
             let point = hand.isGrip ? hand.point : hand.wrist + (offset ?? .init(x: 0, y: 0))
-            measured[side] = (bounded(point, aspect: frame.imageSize.aspect), hand.confidence, hand.isGrip || offset != nil)
+            let boundedPoint = bounded(point,aspect:frame.imageSize.aspect)
+            if let body = frame.bodies.first {
+                armFallback.learn(side:side,point:boundedPoint,confidence:hand.confidence,
+                                  isGrip:hand.isGrip || offset != nil,body:body,aspect:frame.imageSize.aspect)
+            }
+            // Match the existing no-rewind rule below: a delayed result may
+            // teach geometry, but must not take priority over a newer body
+            // position that it could not update.
+            if frame.captureTime >= (tracks[side]?.time ?? -.infinity) {
+                handReferences[side] = (frame.captureTime,hand.confidence)
+            }
+            measured[side] = (boundedPoint, hand.confidence, hand.isGrip || offset != nil)
         }
-        update(measured, frame: frame, source: .hand, hands: hands)
+        update(measured, frame: frame, source: .hand, now: arrival, hands: hands)
+        // The body may have arrived before this explicit missing/duplicate-hand
+        // result. Reuse that already available estimate immediately for that side.
+        if let body = lastBodyFrame, arrival >= body.captureTime, arrival-body.captureTime <= 0.35 {
+            update(lastBodyMeasurements,frame:body,source:.body,now:arrival)
+        }
         return true
     }
 
@@ -153,10 +230,14 @@ public struct CameraPositionTracking {
     }
 
     private mutating func update(_ measured: [HandSide: (Point2, Double, Bool)], frame: HandObservationFrame,
-                                 source: Source, hands: [HandSide: HandPositionEstimator.Sample] = [:]) {
+                                 source: Source, now: Double, hands: [HandSide: HandPositionEstimator.Sample] = [:]) {
         for side in HandSide.allCases {
             // Missing observations leave the other source and the last accepted time alone.
             guard let (point, confidence, isGrip) = measured[side], confidence >= 0.30 else { continue }
+            // A reliable hand owns its position. Arm evidence is still retained
+            // for identity and fallback, but never moves or refreshes this point.
+            if source == .body, let hand = handReferences[side], hand.confidence >= 0.45,
+               now >= hand.time, now-hand.time <= 0.35 { continue }
             var track = tracks[side] ?? Track()
             guard frame.captureTime >= track.time else { continue }
             let sameImageCorrection = source == .hand && track.source == .body && frame.captureTime == track.time
@@ -164,7 +245,7 @@ public struct CameraPositionTracking {
             let changedIdentity = source == .hand && track.handIdentity != nil && track.handIdentity != hands[side]?.identity
             let boundary = track.point == nil || changedIdentity || frame.captureTime-track.time > 0.35 ||
                 (!track.isGrip && isGrip) || pendingContinuityReset.contains(side)
-            if boundary { generation += 1; track.generation = generation; track.filter = AdaptivePointFilter() }
+            if boundary { generation += 1; track.generation = generation; track.filter = Self.pointFilter() }
             // Same-image refinement is valid even when body and hand estimates disagree.
             if sameImageCorrection && !boundary, let previous = track.beforeLatest { track.filter = previous }
             let previous = track.filter

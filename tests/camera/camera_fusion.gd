@@ -150,5 +150,10 @@ func exercise()->void:
 	bridge.camera_input.ingest(missing_final,now); bridge._camera_physics(1.0/60); bridge._camera_physics(1.0/60)
 	check(not bridge.position_center_pending and game.left_controller.position.distance_to(Vector3(-0.7,0.665,0.05))<0.00001,"the next head resolves pending desktop X without leaving the held hand behind")
 	check(game.left_controller.basis.is_equal_approx(held_basis) and game.left_controller.get_meta("switch_pose_valid",false),"held-hand recenter preserves the live IMU pose and restores ordinary cuts")
+	bridge.set_physics_process(false)
+	bridge.camera_motion.references["left"]=Basis.IDENTITY
+	bridge.camera_motion.hands["left"]={"valid":true,"received":Time.get_ticks_msec()-200,"transit":0,"age_ms":0}
+	bridge._process(0.016)
+	check(not bridge.camera_motion.references.has("left"),"frame status sampling still expires an old IMU reference without a tracking banner")
 	print("CAMERA_FUSION_RESULT ",JSON.stringify({"checks":checks,"failures":failures}))
 	game.queue_free();quit(0 if failures.is_empty() else 1)

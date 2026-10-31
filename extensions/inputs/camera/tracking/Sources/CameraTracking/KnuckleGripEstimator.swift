@@ -41,6 +41,7 @@ struct KnuckleGripEstimator {
         var time: Double
         var width: Double
         var normalSign: Double
+        var offsetSide: Double
         var wristLocal: Point2
         var joints: [HandJoint: Point2]
     }
@@ -104,14 +105,20 @@ struct KnuckleGripEstimator {
               let learnedWrist = (observedSign != nil ? wristLocal : nil) ?? reference?.wristLocal else { return nil }
         let offset = configuration.handThicknessRatio + configuration.handleRadiusRatio
         guard offset.isFinite, (0...1).contains(offset) else { return nil }
-        let grip = center + normal * (sign * width * offset)
+        // Stabilize the local offset independently of the moving MCP centre.
+        // A noisy wrist-side estimate must not flip the entire handle offset
+        // in one frame. Translation, row rotation and scale still update now.
+        let offsetSide = reference.map { previous in
+            previous.offsetSide+(sign-previous.offsetSide)*(1-exp(-(time-previous.time)/0.08))
+        } ?? sign
+        let grip = center + normal * (offsetSide * width * offset)
         guard grip.isFinite, (0...aspect).contains(grip.x), (0...1).contains(grip.y) else { return nil }
         var joints = reference?.joints ?? [:]
         // Full observations update the shape; a partial observation can only fill
         // previously unknown names, never redefine the centre from its visible subset.
         for (name, point) in row.points where row.points.count == 4 || joints[name] == nil { joints[name] = local(point) }
         reference = .init(identity: identity, session: frame.sessionID, size: frame.imageSize,
-            orientation: frame.orientationQuarterTurns, time: time, width: width, normalSign: sign,
+            orientation: frame.orientationQuarterTurns, time: time, width: width, normalSign: sign,offsetSide:offsetSide,
             wristLocal: learnedWrist, joints: joints)
         func image(_ p: Point2) -> Point2 { .init(x: p.x / aspect, y: p.y) }
         let half = axis * (width / 2)

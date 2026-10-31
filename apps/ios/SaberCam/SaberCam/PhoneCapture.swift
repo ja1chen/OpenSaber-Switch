@@ -51,6 +51,8 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         var headAge = 0.0
         var width = 0, height = 0
         var previousBodyCoincident = 0, previousHandAmbiguous = 0
+        var previousHandLabelDisagreements = 0
+        var previousHandDuplicates = 0, previousArmEstimatedPoints = 0
     }
     private var metrics = Metrics() // tracking queue only; no coordinates or identifiers
     private lazy var estimator = VisionObservation(detectHands:false)
@@ -167,6 +169,10 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             output.availableVideoPixelFormatTypes.contains($0)
         }) { settings[kCVPixelBufferPixelFormatTypeKey as String] = pixelFormat }
         output.videoSettings = settings
+        if diagnostics {
+            let format = capabilities[plan.formatIndex]
+            print("SABER_CAM_CAPTURE format_width=\(format.width) format_height=\(format.height) requested_width=\(plan.outputWidth) requested_height=\(plan.outputHeight) target_fps=\(CameraCapturePlan.framesPerSecond)")
+        }
         let coordinator = AVCaptureDevice.RotationCoordinator(device:device,previewLayer:nil)
         self.coordinator = coordinator; currentOrientation = nil; sequence = 0
         session.commitConfiguration()
@@ -305,7 +311,7 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         print(String(format: "SABER_CAM_HAND_PERF hand_fps=%.1f hand_inference_mean_ms=%.1f hand_age_mean_ms=%.1f hand_rejected=%d no_hands=%d",
             Double(metrics.hands)/elapsed, metrics.handInference*1000/hands, metrics.handAge*1000/hands,
             metrics.handRejected, metrics.noHands))
-        print("SABER_CAM_ASSOCIATION body_coincident=\(tracking.bodyCoincidentFrames-metrics.previousBodyCoincident) hand_ambiguous=\(tracking.handAmbiguousFrames-metrics.previousHandAmbiguous)")
+        print("SABER_CAM_ASSOCIATION body_coincident=\(tracking.bodyCoincidentFrames-metrics.previousBodyCoincident) hand_ambiguous=\(tracking.handAmbiguousFrames-metrics.previousHandAmbiguous) hand_label_disagreements=\(tracking.handLabelDisagreements-metrics.previousHandLabelDisagreements) hand_duplicates=\(tracking.handDuplicateObservations-metrics.previousHandDuplicates) arm_estimated_points=\(tracking.armEstimatedPoints-metrics.previousArmEstimatedPoints)")
         print(String(format: "SABER_CAM_PERF target_fps=%d head_limit_fps=%.1f camera_fps=%.1f body_fps=%.1f head_fps=%.1f body_inference_mean_ms=%.1f body_age_mean_ms=%.1f body_queue_mean_ms=%.1f capture_dropped=%d body_rejected=%d no_left_wrist=%d no_right_wrist=%d left_held=%d right_held=%d face_frames=%d head_tracked=%d no_face=%d ambiguous_face=%d head_failed=%d head_age_mean_ms=%.1f width=%d height=%d",
             CameraCapturePlan.framesPerSecond, self.head.maximumFPS, Double(captured)/elapsed, Double(metrics.bodies)/elapsed, Double(metrics.faces)/elapsed, metrics.inference*1000/bodies,
             metrics.bodyAge*1000/bodies, metrics.bodyQueueWait*1000/bodies, dropped, metrics.rejected,
@@ -313,6 +319,9 @@ final class PhoneCapture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             metrics.faces, metrics.headTracked, metrics.noFace, metrics.ambiguousFace, metrics.headFailed,
             metrics.headAge*1000/faces, metrics.width, metrics.height))
         metrics = Metrics(width: metrics.width, height: metrics.height,
-                          previousBodyCoincident: tracking.bodyCoincidentFrames, previousHandAmbiguous: tracking.handAmbiguousFrames)
+                          previousBodyCoincident: tracking.bodyCoincidentFrames, previousHandAmbiguous: tracking.handAmbiguousFrames,
+                          previousHandLabelDisagreements: tracking.handLabelDisagreements,
+                          previousHandDuplicates: tracking.handDuplicateObservations,
+                          previousArmEstimatedPoints: tracking.armEstimatedPoints)
     }
 }

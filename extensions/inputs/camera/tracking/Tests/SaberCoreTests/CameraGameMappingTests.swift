@@ -58,40 +58,27 @@ final class CameraGameMappingTests: XCTestCase {
         absent.session = "replacement"
         XCTAssertEqual(mapping.map(absent,now:10.05).left?.position,fallback.left?.position)
     }
-    func testHeadFollowRunsOnSenderAndDoesNotSmoothHandsOrRefreshAges() throws {
+    func testAlreadySmoothedHeadMapsImmediatelyAndRepeatedPublicationDoesNotMoveIt() throws {
         var mapping = CameraGameMapping()
         _ = mapping.map(packet(),now:10)
         var moved = packet(2,wrist:-1.5)
         moved.head?.position[0] -= 0.3
-        var previous = 0.0
         for i in 1...90 {
             let result = mapping.map(moved,now:10+Double(i)/60)
             let x = try XCTUnwrap(result.head?.position[0])
-            XCTAssertGreaterThanOrEqual(x,previous)
-            XCTAssertLessThanOrEqual(x-previous,2.0/60+1e-9)
+            XCTAssertEqual(x,0.375,accuracy:1e-12)
             XCTAssertEqual(try XCTUnwrap(result.left?.position[0]),0.3,accuracy:1e-9)
             XCTAssertEqual(result.head?.age_ms,20)
             XCTAssertEqual(result.left?.age_ms,20)
-            previous = x
         }
-        XCTAssertEqual(previous,0.375,accuracy:1e-7)
     }
-    func testStationaryNoiseIsAttenuatedAtDifferentPublishRates() throws {
-        for fps in [30.0,60.0,120.0] {
-            var mapping = CameraGameMapping()
-            _ = mapping.map(packet(),now:10)
-            var rawEnergy = 0.0, filteredEnergy = 0.0
-            for n in 1...120 {
-                var input = packet(UInt64(n+1)); let jitter = n%2 == 0 ? 0.004 : -0.004
-                input.head?.position[0] += jitter
-                let result = mapping.map(input,now:10+Double(n)/fps)
-                if n > 20 {
-                    rawEnergy += pow(jitter*0.75/0.12*0.2,2)
-                    filteredEnergy += pow(try XCTUnwrap(result.head?.position[0]),2)
-                }
-            }
-            XCTAssertLessThan(filteredEnergy,rawEnergy*0.15)
-        }
+    func testFirstHeadPointIsImmediateEvenBeforeFaceScaleIsAvailable() throws {
+        var mapping = CameraGameMapping(), input = packet()
+        input.body_space?.head_height = nil
+        let result = mapping.map(input,now:10)
+        XCTAssertEqual(try XCTUnwrap(result.head?.position[0]),(0.5-input.head!.position[0])*2.2,accuracy:1e-12)
+        XCTAssertEqual(try XCTUnwrap(result.head?.position[1]),(input.head!.position[1]-0.55)*1.3,accuracy:1e-12)
+        XCTAssertEqual(result.head?.age_ms,input.head?.age_ms)
     }
     func testEncodingAndQueueAgingPreserveProcessedCoordinates() throws {
         var mapping = CameraGameMapping()

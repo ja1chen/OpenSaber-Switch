@@ -33,6 +33,74 @@ final class CameraHandPositionTests: XCTestCase {
         for n in 0...5 { _ = estimator.measure(hands(n)) }
     }
 
+    func testDifferentBodyAndHandWristOriginsDoNotMakeAStationaryGripOscillate() throws {
+        var tracker = CameraPositionTracking()
+        for n in 0...5 {
+            let b = body(n,x:0.1), h = hands(n,x:0.2)
+            _ = tracker.ingest(b,arrival:b.captureTime)
+            _ = tracker.ingestHands(h,arrival:h.captureTime)
+        }
+        let original = try XCTUnwrap(tracker.packet(now:body(5).captureTime,wallTime:0)?.left)
+        for n in 6...20 {
+            let b = body(n,x:0.1), h = hands(n,x:0.2)
+            _ = tracker.ingest(b,arrival:b.captureTime)
+            let bodyPoint = try XCTUnwrap(tracker.packet(now:b.captureTime,wallTime:0)?.left)
+            XCTAssertEqual(bodyPoint.position[0],original.position[0],accuracy:0.002,"body frame \(n)")
+            XCTAssertEqual(bodyPoint.age_ms,1000/30,accuracy:1e-6)
+            _ = tracker.ingestHands(h,arrival:h.captureTime)
+            let handPoint = try XCTUnwrap(tracker.packet(now:h.captureTime,wallTime:0)?.left)
+            XCTAssertEqual(handPoint.position[0],original.position[0],accuracy:0.002,"hand frame \(n)")
+            XCTAssertEqual(handPoint.age_ms,0)
+        }
+        // Explicit hand loss releases the aligned body origin immediately.
+        var missing = hands(21); missing.hands = []
+        XCTAssertTrue(tracker.ingestHands(missing,arrival:missing.captureTime))
+        let moving = body(21,x:0.13)
+        _ = tracker.ingest(moving,arrival:moving.captureTime)
+        XCTAssertGreaterThan(try XCTUnwrap(tracker.packet(now:moving.captureTime,wallTime:0)?.left?.position[0]),original.position[0])
+    }
+
+    func testNoisyBodyFramesBetweenStableHandResultsCannotPullTheGripAcrossTheImage() throws {
+        var tracker = CameraPositionTracking(); let original = warm(&tracker)
+        for n in 6...25 {
+            let b = body(n,x:n%2 == 0 ? 0.04:0.4), h = hands(n)
+            _ = tracker.ingest(b,arrival:b.captureTime)
+            let provisional = try XCTUnwrap(tracker.packet(now:b.captureTime,wallTime:0)?.left)
+            XCTAssertEqual(provisional.position[0],original.left!.position[0],accuracy:1e-9,"body frame \(n)")
+            XCTAssertEqual(provisional.age_ms,1000/30,accuracy:1e-6)
+            _ = tracker.ingestHands(h,arrival:h.captureTime)
+            let refined = try XCTUnwrap(tracker.packet(now:h.captureTime,wallTime:0)?.left)
+            XCTAssertEqual(refined.position[0],original.left!.position[0],accuracy:0.002)
+        }
+    }
+
+    func testBodyTakesOverOnExplicitHandLossOrExistingSampleExpiry() throws {
+        for explicitMiss in [false,true] {
+            var tracker = CameraPositionTracking(); let original = warm(&tracker)
+            if explicitMiss {
+                var h = hands(6); h.hands = []
+                _ = tracker.ingestHands(h,arrival:h.captureTime)
+            }
+            var previous = try XCTUnwrap(original.left?.position[0])
+            for n in 6...35 {
+                let b = body(n,x:0.26+Double(n-6)*0.01)
+                _ = tracker.ingest(b,arrival:b.captureTime)
+                let value = try XCTUnwrap(tracker.packet(now:b.captureTime,wallTime:0)?.left)
+                let handAge = b.captureTime-body(5).captureTime
+                if !explicitMiss && handAge <= 0.35 {
+                    XCTAssertEqual(value.position[0],previous,accuracy:1e-9)
+                    XCTAssertEqual(value.age_ms,handAge*1000,accuracy:1e-6)
+                } else {
+                    XCTAssertGreaterThan(value.position[0],previous,"frame \(n), explicit miss: \(explicitMiss)")
+                    XCTAssertEqual(value.age_ms,0)
+                }
+                if explicitMiss && n == 6 { XCTAssertGreaterThan(value.position[0],0.24) }
+                previous = value.position[0]
+            }
+            XCTAssertEqual(previous,0.56,accuracy:0.015)
+        }
+    }
+
     func testThreeKnucklesRecoverTheSameGripWhenWristAndOneMCPDisappear() throws {
         for missingMCP in HandJoint.mcps {
             var estimator = HandPositionEstimator(); warm(&estimator)
@@ -285,8 +353,12 @@ final class CameraHandPositionTests: XCTestCase {
             XCTAssertTrue(p.left?.eligible ?? false); XCTAssertTrue(p.right?.eligible ?? false)
             XCTAssertEqual(p.left?.continuity, initial.left?.continuity)
             XCTAssertEqual(p.right?.continuity, initial.right?.continuity)
+            XCTAssertEqual(try XCTUnwrap(p.left?.age_ms),20,accuracy:1e-6)
+            XCTAssertEqual(try XCTUnwrap(p.right?.age_ms),20,accuracy:1e-6)
+            XCTAssertLessThan(try XCTUnwrap(p.left?.position[0]),try XCTUnwrap(p.right?.position[0]))
         }
-        XCTAssertEqual(tracker.handAmbiguousFrames, 0)
+        // Close assignment scores are diagnostic; established hands still get
+        // a fresh position immediately, including when they stop near each other.
         XCTAssertEqual(tracker.bodyCoincidentFrames, 0)
     }
 

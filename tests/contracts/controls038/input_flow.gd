@@ -6,6 +6,11 @@ var checks:=0
 func check(ok: bool,label: String) -> void:
  checks+=1
  if not ok: failures.append(label);push_error(label)
+func visible_recenter_confirmation() -> bool:
+ for node in bridge.layer.find_children("*","Label",true,false):
+  if node.is_visible_in_tree() and (node.text in ["Position centered","LEFT RECENTERED","RIGHT RECENTERED"] or node.text.begins_with("Center angle:")):
+   return true
+ return false
 func frames(n: int=2) -> void:
  for i in n: await process_frame;await physics_frame
 func button(index: int,pressed: bool) -> void:
@@ -26,7 +31,7 @@ func run() -> void:
   for event in InputMap.action_get_events(action):
    if event is InputEventJoypadButton and event.button_index==JOY_BUTTON_X: actions.append(action)
  check(not InputMap.has_action("switch_control_mode"),"gameplay mode toggle is removed")
- check(actions==["ui_colorpicker_delete_preset","switch_recenter_direction"],"Y has a pause angle action while menus keep their shortcuts")
+ check(actions==["ui_colorpicker_delete_preset","switch_recenter_direction"],"Y has a pause angle action while online and settings keep their shortcuts")
  check(bridge.control_mode=="dynamic","Y does not change control mode in song menu")
  check(not bridge.hint.visible,"menu hint hidden")
  bridge.open_catalog_sources();await frames();await tap(JOY_BUTTON_X);check(bridge.control_mode=="dynamic","Y ignored online")
@@ -77,7 +82,7 @@ func run() -> void:
  await button(JOY_BUTTON_X,true)
  check(bridge.recenter_direction=="forward","Y held before pause does not change the angle mode")
  await button(JOY_BUTTON_X,false)
- check(bridge.hint.visible and bridge.hint.text == "D-pad up/down: forward/back | L/ZL: left center | R/ZR: right center | Y: center angle (Forward) | X: center position","pause guide shows movement, L/R, current Y angle, then X on one line")
+ check(bridge.hint.visible and bridge.hint.text == "L/ZL: left center | R/ZR: right center | X: center position\nD-pad up/down: forward/back | Y: center angle (Forward)","pause guide places the three recenter controls above movement and angle")
  bridge.position_origin=Vector2(0.4,0.3)
  await button(JOY_BUTTON_Y,true);check(bridge.position_origin==Vector2(0.4,0.3),"X held before pause does not repeat")
  await button(JOY_BUTTON_Y,false);await button(JOY_BUTTON_Y,true)
@@ -89,6 +94,10 @@ func run() -> void:
  guard_echo.pressed=false;guard_echo.echo=false;Input.parse_input_event(guard_echo);await frames()
  await button(JOY_BUTTON_Y,false);await tap(JOY_BUTTON_Y)
  check(bridge.position_origin==Vector2.ZERO and bridge.recenter_direction=="forward" and game.gamestate==game.gamestate_paused,"next X recenters without resuming or changing direction")
+ check(not visible_recenter_confirmation(),"position recenter does not show a transient message")
+ bridge.feedback_until_msec=0;bridge.feedback.hide()
+ await tap(JOY_BUTTON_LEFT_SHOULDER);await tap(JOY_BUTTON_RIGHT_SHOULDER)
+ check(not bridge.feedback.visible and not visible_recenter_confirmation(),"left and right recenter do not show extra messages")
  var focus_before: Control=root.gui_get_focus_owner()
  bridge.position_origin=Vector2(0.4,0.3)
  for mode in ["diagonal","up","auto","down","forward"]:
@@ -96,7 +105,9 @@ func run() -> void:
   check(bridge.recenter_direction==mode and bridge.motion.auto_tilt_enabled==(mode=="auto"),"pause Y selects the next blade angle: "+mode)
   check(bridge.control_mode=="dynamic" and bridge.position_origin==Vector2(0.4,0.3),"angle selection preserves position mode and X reference: "+mode)
   check(root.gui_get_focus_owner()==focus_before and game.gamestate==game.gamestate_paused,"angle selection preserves pause focus: "+mode)
-  check(bridge.hint.text.contains("Y: center angle ("+bridge._recenter_direction_name()+")") and bridge.hint.text.ends_with("X: center position"),"pause shows the selected angle with X last: "+mode)
+  var lines: PackedStringArray=bridge.hint.text.split("\n")
+  check(lines.size()==2 and lines[0].ends_with("X: center position") and lines[1].ends_with("Y: center angle ("+bridge._recenter_direction_name()+")"),"pause shows recenter controls above the selected angle: "+mode)
+  check(not bridge.feedback.visible and not visible_recenter_confirmation(),"angle recenter does not show an extra message: "+mode)
   await button(JOY_BUTTON_X,true)
   check(bridge.recenter_direction==mode,"holding Y does not repeat the angle change: "+mode)
   echo.pressed=true;echo.echo=true;Input.parse_input_event(echo);await frames()
