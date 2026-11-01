@@ -112,6 +112,34 @@ After an explicitly requested Switch deployment, close the game and enable the d
 
 Godot NX is an engine branch based on the pinned Godot commit with Switch platform support. Mesa is a separate implementation of graphics APIs and drivers such as OpenGL ES and EGL, which Godot NX uses to access Switch graphics hardware. `native/mesa26/` contains the project's Mesa 26 build recipe and patch; its external source is pinned in `native/source-locks/mesa-switch.json`. Those sources and tools are needed only to rebuild that variant. The ordinary devkitPro native build does not require a Mesa 26 prefix. An existing NRO contains its native program and does not need these local source directories to run.
 
+## Launching on Switch
+
+Copy `build/final/OpenSaber.nro` to `/switch/OpenSaber/OpenSaber.nro` on the SD card (`sdmc:/switch/OpenSaber/OpenSaber.nro` on Switch). These instructions assume an existing working Atmosphère/hbmenu setup and the required launch environment. The project builds an NRO; it does not create a HOME icon.
+
+### Full application mode (game mode)
+
+1. On HOME, select an installed game that launches normally.
+2. **Hold R while pressing A to launch it.** Keep R held through any user-selection screen until hbmenu appears.
+3. Check that hbmenu does not show `Applet Mode`, open the OpenSaber directory and launch OpenSaber.
+
+This is title takeover: using an installed game to launch hbmenu. It is not R + Album. Custom bindings in `atmosphere/config/override_config.ini` take precedence; see the [Atmosphère configuration template](https://github.com/Atmosphere-NX/Atmosphere/blob/master/config_templates/override_config.ini).
+
+### Album entry
+
+With the default Atmosphère configuration, opening Album from HOME enters hbmenu, where you can select OpenSaber. This runs in **Applet Mode**, with different resource limits from full application mode. Album mode is not the project's validation baseline for the complete game; use full application mode or a verified HOME forwarder for play. If Album opens photos instead, check the device's existing override configuration rather than assuming a universal button binding.
+
+### Creating a HOME shortcut
+
+A shortcut is a **forwarder** pointing to the SD-card NRO, not the complete game embedded in an icon. Use an external forwarder tool. For example, after independently preparing the [NTON prerequisites](https://github.com/rlaphoenix/nton#readme), run from the repository root:
+
+```sh
+nton build build/final/OpenSaber.nro --sdmc "/switch/OpenSaber/OpenSaber.nro"
+```
+
+Follow the tool's instructions to install the generated forwarder NSP in a compatible device environment, then launch its OpenSaber icon from HOME. This is separate from project builds and FTP transfer: copying an NRO does not create an icon. This repository provides no forwarder installer and does not automatically prepare its dependencies or change device configuration.
+
+Keep the NRO at the configured path. Future game updates only require closing the game and replacing that NRO; a changed path requires a new shortcut. Check system-version compatibility with the chosen tool. If the shortcut fails, first test the NRO through full application mode.
+
 ## Data, copyright and notices
 
 Imported songs are stored on the Switch under `sdmc:/config/GodotNXProbe/OpenSaber/Songs/`. Exit the game before deleting a song directory. User logs, account data, device keys, unknown NSP remnants and unauthorized third-party music must not enter source control or release packages. The project does not automatically change device security settings, obtain keys or install software; a working device-side forwarder does not establish that a full NSP has platform certification.

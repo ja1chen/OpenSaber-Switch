@@ -112,6 +112,34 @@ bash tools/rebuild_switch.sh dev
 
 Godot NX 是基于固定 Godot 提交增加 Switch 平台支持的引擎分支；Mesa 是提供 OpenGL ES/EGL 等图形 API 和驱动实现的独立组件，Godot NX 通过它访问 Switch 图形硬件。`native/mesa26/` 是项目的 Mesa 26 构建配方和补丁，外部来源锁定在 `native/source-locks/mesa-switch.json`；只有按该方案重建时才需要这些源码和工具。普通 devkitPro 原生构建可以不指定 Mesa 26 prefix。现有 NRO 已包含其原生程序，不依赖本地源码目录来运行。
 
+## 在 Switch 上启动游戏
+
+将 `build/final/OpenSaber.nro` 放到 SD 卡的 `/switch/OpenSaber/OpenSaber.nro`（Switch 路径为 `sdmc:/switch/OpenSaber/OpenSaber.nro`）。以下操作以设备已经具备可用的 Atmosphère、hbmenu 和相应启动环境为前提；本项目构建命令只生成 NRO，不创建 HOME 图标。
+
+### 完整应用模式启动（游戏模式）
+
+1. 回到 HOME，选中一个已安装、可以正常启动的游戏。
+2. **按住 R，再按 A 启动游戏**；如出现用户选择，继续按住 R，直到进入 hbmenu 后再松开。
+3. 确认 hbmenu 没有显示 `Applet Mode`，进入 OpenSaber 目录，选择 OpenSaber 启动。
+
+这是 title takeover（借用已安装游戏入口启动 hbmenu），不是按住 R 打开相册。若设备修改过启动按键，以其 `atmosphere/config/override_config.ini` 为准。默认覆盖配置见 [Atmosphère 配置模板](https://github.com/Atmosphere-NX/Atmosphere/blob/master/config_templates/override_config.ini)。
+
+### 相册入口
+
+在 Atmosphère 默认配置下，从 HOME 打开相册会进入 hbmenu，再选择 OpenSaber。但这个入口属于 **Applet Mode（小程序模式）**，资源额度与完整应用模式不同，不能把它当作上述游戏模式。本项目不以相册模式作为完整游戏的运行验证标准；游玩请使用完整应用模式或已验证可用的 HOME 转发器。若相册显示照片，检查设备已有的覆盖配置，不要假定所有设备使用相同按键。
+
+### 创建 HOME 桌面快捷方式
+
+快捷方式是指向 SD 卡 NRO 的 **forwarder（转发器）**，不是把游戏完整打包进图标。可使用外部转发器工具；例如在自行准备好 [NTON 所需环境](https://github.com/rlaphoenix/nton#readme) 后，从工程根目录执行：
+
+```sh
+nton build build/final/OpenSaber.nro --sdmc "/switch/OpenSaber/OpenSaber.nro"
+```
+
+按工具说明将生成的转发器 NSP 安装到支持它的设备环境，之后在 HOME 选择 OpenSaber 图标启动。此步骤独立于项目构建与 FTP 上传，上传 NRO 本身不会生成图标；仓库不提供转发器安装器，也不自动准备其依赖或修改设备配置。
+
+快捷方式创建后，NRO 必须继续保留在上述路径。后续更新退出游戏后替换同一路径的 NRO 即可；更改路径则需要重新创建指向新路径的快捷方式。转发器与系统版本的兼容性须按所用工具说明确认；无法启动时，先用完整应用模式检查 NRO 本身。
+
 ## 数据、版权与声明
 
 导入的歌曲位于 Switch 的 `sdmc:/config/GodotNXProbe/OpenSaber/Songs/`。删除歌曲目录前先退出游戏。用户日志、账号资料、设备密钥、未知 NSP 残留和未授权第三方音乐不得进入源码或发布包。项目不会自动修改设备安全配置、获取密钥或安装软件；设备端转发器可用不代表完整 NSP 已获平台认证。
