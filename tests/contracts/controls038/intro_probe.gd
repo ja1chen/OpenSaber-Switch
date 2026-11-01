@@ -21,7 +21,7 @@ func run() -> void:
 	var intro = game._startup_intro
 	while not intro.finished: await process_frame
 	check(intro.report.get("success",false), "the diagnostic candidate completes the real clip")
-	var path := "user://OpenSaber/Diagnostics/intro-latest.json"
+	var path := "user://Diagnostics/intro-latest.json"
 	check(FileAccess.file_exists(path), "a compact timing record is written after playback")
 	var contents := FileAccess.get_file_as_string(path)
 	var data: Variant = JSON.parse_string(contents)

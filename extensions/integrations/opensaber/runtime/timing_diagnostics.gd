@@ -1,7 +1,7 @@
 extends RefCounted
 ## Observation only. Playback timestamps are NOT acoustic output timestamps.
 ## Two bounded JSONL segments; no raw sensor stream or song names/paths.
-const DIRECTORY := "user://OpenSaber/Diagnostics"
+const DIRECTORY := "user://Diagnostics"
 const MAX_FILE_BYTES := 256 * 1024
 const MAX_PENDING_BYTES := 64 * 1024
 const MAX_RATE := 64

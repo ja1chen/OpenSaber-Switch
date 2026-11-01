@@ -61,7 +61,7 @@ def apply(OUT, REPO, GAME_VERSION, EXCLUDE):
      return s.replace(a,b)
     # Keep all original application/autoload/audio/shader globals, not the plugin/server.
     def config(s):
-     s=s.replace('config/name="Open Saber"','config/name="Open Saber Switch"\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="GodotNXProbe"')
+     s=s.replace('config/name="Open Saber"','config/name="Open Saber Switch"\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="OpenSaber"')
      s=s.replace('config/name="Open Saber Switch"',f'config/name="Open Saber Switch"\nconfig/version="{GAME_VERSION}"')
      s=s.replace('res://addons/stopwatch/public/StopwatchFactory.gd','res://switch_adapter/local_stopwatch.gd')
      s=s.replace('window/size/viewport_width=960','window/size/viewport_width=1280').replace('window/size/viewport_height=540','window/size/viewport_height=720')
@@ -75,6 +75,7 @@ def apply(OUT, REPO, GAME_VERSION, EXCLUDE):
      s=s.replace('window/subwindows/embed_subwindows=false','window/subwindows/embed_subwindows=true')
      return s+'\n[physics]\n3d/physics_engine="GodotPhysics3D"\n'
     edit('project.godot',config)
+    edit('game/Constants.gd',lambda s:sub(s,'const APPDATA_PATH := "user://OpenSaber/"','const APPDATA_PATH := "user://"'))
     edit('game/data/background/endpath.obj',lambda s:s.replace('endpath.mtl.mtl','endpath.mtl'))
     # Remove excluded network integrations and replace the old 3D splash with the startup overlay.
     def main_scene(s):

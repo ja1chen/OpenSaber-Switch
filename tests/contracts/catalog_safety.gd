@@ -98,7 +98,7 @@ func _run() -> void:
 	await process_frame
 	check(replies.size()==1 and transport.last_error.contains("try again"),"rate limit actionable")
 	transport.purpose = "archive"
-	for target in ["user://outside.zip","user://OpenSaber/temp/catalog-../x.zip","user://OpenSaber/temp/catalog-a/other.zip"]:
+	for target in ["user://outside.zip","user://temp/catalog-../x.zip","user://temp/catalog-a/other.zip"]:
 		transport.download_file = target
 		check(transport.request("https://cdn.beatsaver.com/"+HASH+".zip")==ERR_INVALID_PARAMETER,"archive target "+target)
 	transport.cancel_request()

@@ -15,7 +15,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func run() -> void:
-	var path := "user://OpenSaber/Diagnostics/intro-latest.json"
+	var path := "user://Diagnostics/intro-latest.json"
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var marker := "preexisting diagnostic: do not overwrite\n"
 	var file := FileAccess.open(path,FileAccess.WRITE)

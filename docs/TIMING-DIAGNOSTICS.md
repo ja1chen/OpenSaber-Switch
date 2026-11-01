@@ -7,8 +7,8 @@
 Switch 上使用现有自定义用户目录：
 
 ```text
-SD:/config/GodotNXProbe/OpenSaber/Diagnostics/timing-latest.jsonl
-SD:/config/GodotNXProbe/OpenSaber/Diagnostics/timing-previous.jsonl
+SD:/OpenSaber/Diagnostics/timing-latest.jsonl
+SD:/OpenSaber/Diagnostics/timing-previous.jsonl
 ```
 
 每个分段最多 256 KiB，轮转只保留这两个时序分段，与已有体感诊断独立。不记录歌曲名、路径、账号、原始加速度或陀螺仪样本，也不因此启用原本关闭的高容量体感采集。

@@ -4,7 +4,7 @@ extends RefCounted
 ## or acoustic output. Disk writing occurs only after playback has ended.
 
 const LIMIT := 1200
-const OUTPUT := "user://OpenSaber/Diagnostics/intro-latest.json"
+const OUTPUT := "user://Diagnostics/intro-latest.json"
 var start_usec := 0
 var start_native := {}
 var start_audio := {}

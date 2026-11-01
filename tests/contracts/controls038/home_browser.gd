@@ -152,7 +152,7 @@ func run() -> void:
 	check(not bridge.feedback.visible and bridge.feedback_until_msec==0, "a menu connection warning does not linger into gameplay")
 	check(not game.right_controller.get_meta("switch_pose_valid",true), "an untracked hand cannot produce a valid cut")
 	bridge.motion = original_motion; game.gamestate = original_state; bridge.previous_state = original_previous_state
-	var start_diagnostic := FileAccess.get_file_as_string("user://OpenSaber/Diagnostics/start-latest.json")
+	var start_diagnostic := FileAccess.get_file_as_string("user://Diagnostics/start-latest.json")
 	var start_record: Variant = JSON.parse_string(start_diagnostic)
 	check(start_record is Dictionary and start_record.outcome == "tracking_pending" and start_record.hands.right.stream_status == "WAITING_FOR_SAMPLE", "degraded start records the actual tracking state")
 	check(not start_diagnostic.contains("DO_NOT_CAPTURE") and not start_diagnostic.contains("gyro_native") and not start_diagnostic.contains("angle_native"), "start diagnostic excludes samples and unrelated fields")

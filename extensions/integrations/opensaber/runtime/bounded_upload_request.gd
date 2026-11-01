@@ -15,7 +15,7 @@ const MAX_BODY_BYTES := MAX_ZIP_BYTES + MAX_PART_HEADER_BYTES + 256
 const HEADER_TIMEOUT_MS := 5000
 const IDLE_TIMEOUT_MS := 5000
 const REQUEST_TIMEOUT_MS := 90000
-const TEMP_ROOT := "user://OpenSaber/LanImport"
+const TEMP_ROOT := "user://LanImport"
 
 var state := "headers"
 var code := ""

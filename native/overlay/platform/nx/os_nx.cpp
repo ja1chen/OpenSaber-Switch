@@ -349,6 +349,10 @@ String OS_NX::get_user_data_dir() const {
 			if (custom_dir.is_empty()) {
 				custom_dir = appname;
 			}
+			// OpenSaber keeps all user data together at the SD card root.
+			if (custom_dir == "OpenSaber") {
+				return "sdmc:/OpenSaber";
+			}
 			return get_data_path().path_join(custom_dir);
 		} else {
 			return get_data_path().path_join(get_godot_dir_name()).path_join("app_userdata").path_join(appname);

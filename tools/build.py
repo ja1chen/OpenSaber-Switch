@@ -21,6 +21,7 @@ FONT_SHA = "67d4725c08cb4cd127f4afb3b0cdfef5fb048b30ee1fd44ff8fea1083a9a9485"
 
 def verify_test_result(name, text):
     markers={"input_flow":"Y_INPUT_RESULT", "ui_font":"TITLE_UI_RESULT", "accel_game":"ACCEL_GAME_RESULT", "arm_integration":"ARM_INTEGRATION_RESULT", "particle_lifecycle":"PARTICLE_LIFECYCLE_RESULT", "dependency_delta":"DEPENDENCY_DELTA"}
+    markers["user_data_paths"]="USER_DATA_PATHS_RESULT"
     markers["tv_layout"]="TV_LAYOUT_RESULT"
     markers["motion_diagnostics"]="MOTION_DIAGNOSTICS_RESULT"
     markers["gyro_pose"]="GYRO_POSE_RESULT"
@@ -201,7 +202,7 @@ def main():
             v.require(not out.exists(),"Choose a new isolated test log directory")
         else: out=ROOT/"build/intermediate/current/test-logs"
         out.mkdir(parents=True,exist_ok=True)
-        tests=[("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("motion_history",[]),("center_walls",[]),("presentation_controls",[]),("recenter_frames",[]),("auto_tilt",[]),("home_browser",[]),("menu_navigation",[]),("recent_played",[]),("song_preview",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[]),("stage_colors",[])]
+        tests=[("user_data_paths",[]),("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("motion_history",[]),("center_walls",[]),("presentation_controls",[]),("recenter_frames",[]),("auto_tilt",[]),("home_browser",[]),("menu_navigation",[]),("recent_played",[]),("song_preview",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[]),("stage_colors",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:

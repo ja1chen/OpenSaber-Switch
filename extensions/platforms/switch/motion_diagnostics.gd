@@ -1,7 +1,7 @@
 extends RefCounted
 ## Bounded observation only. No input filtering, calibration or scoring changes.
 ## JSON is buffered in RAM; consumers save only outside active gameplay.
-const DIRECTORY := "user://OpenSaber/Diagnostics"
+const DIRECTORY := "user://Diagnostics"
 const SAMPLE_INTERVAL_MS := 50
 const WINDOW_MS := 120000
 const MAX_ROWS := 2600

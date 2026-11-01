@@ -6,9 +6,10 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <unistd.h>
+#include <sys/stat.h>
 
 #ifndef NX_BOOT_LOG_PATH
-#define NX_BOOT_LOG_PATH "sdmc:/switch/godot_nx_launch.log"
+#define NX_BOOT_LOG_PATH "sdmc:/OpenSaber/launch.log"
 #endif
 
 extern unsigned long long nx_boot_ticks();
@@ -26,6 +27,7 @@ static void write_record(const char *phase, int kind, unsigned long long value) 
 		open_attempted = true;
 		// First use is in main, after the existing libnx startup has returned.
 		// If that mount or this open failed, do not initialize/reconfigure anything.
+		(void)mkdir("sdmc:/OpenSaber", 0777);
 		boot_fd = open(NX_BOOT_LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC, 0644);
 	}
 	if (boot_fd >= 0) {

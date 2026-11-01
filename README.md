@@ -140,8 +140,12 @@ Follow the tool's instructions to install the generated forwarder NSP in a compa
 
 Keep the NRO at the configured path. Future game updates only require closing the game and replacing that NRO; a changed path requires a new shortcut. Check system-version compatibility with the chosen tool. If the shortcut fails, first test the NRO through full application mode.
 
+### User data
+
+On Switch, `user://` maps to `sdmc:/OpenSaber/` at the SD-card root. Settings, scores, play history and controller profiles live directly there; songs use `Songs/`, diagnostics use `Diagnostics/` (with early native startup output in `launch.log`), and caches use `cache/` or the engine's own cache subdirectories. Download staging uses `temp/` and LAN imports use `LanImport/`. Desktop builds use `OpenSaber` under the system user-data location, not an SD-card path.
+
 ## Data, copyright and notices
 
-Imported songs are stored on the Switch under `sdmc:/config/GodotNXProbe/OpenSaber/Songs/`. Exit the game before deleting a song directory. User logs, account data, device keys, unknown NSP remnants and unauthorized third-party music must not enter source control or release packages. The project does not automatically change device security settings, obtain keys or install software; a working device-side forwarder does not establish that a full NSP has platform certification.
+Imported songs are stored on the Switch under `sdmc:/OpenSaber/Songs/`. Exit the game before deleting a song directory. User logs, account data, device keys, unknown NSP remnants and unauthorized third-party music must not enter source control or release packages. The project does not automatically change device security settings, obtain keys or install software; a working device-side forwarder does not establish that a full NSP has platform certification.
 
 Upstream Open Saber is MIT licensed. OpenSaberPlus is cited for an indexed V4 conversion approach and its MIT notice is retained; it is not the pinned game upstream or a runtime dependency. Godot, fonts, native libraries and original songs have their own notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the complete attribution map. A single repository-wide license for project-owned code has not been selected; do not infer one from a third-party license.

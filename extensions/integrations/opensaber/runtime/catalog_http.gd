@@ -110,8 +110,8 @@ func _complete(result: int, code: int, headers: PackedStringArray, body: PackedB
 	request_completed.emit(result, code, headers, body)
 
 static func _safe_download_target(path: String) -> bool:
-	if not path.begins_with("user://OpenSaber/temp/catalog-") or not path.ends_with(".zip"): return false
-	var name := path.trim_prefix("user://OpenSaber/temp/")
+	if not path.begins_with("user://temp/catalog-") or not path.ends_with(".zip"): return false
+	var name := path.trim_prefix("user://temp/")
 	return name.is_valid_filename() and "/" not in name and "\\" not in name and ".." not in name
 
 func _exit_tree() -> void:

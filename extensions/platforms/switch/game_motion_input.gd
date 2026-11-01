@@ -3,7 +3,7 @@ extends Node
 ## L/R manually recenter one hand. Entering/resuming gameplay recenters both.
 ## No synthetic sensor inputs, positional tracking or three-action fitting.
 ## Detailed motion capture is default-off, opt-in and limited to 120 seconds.
-## Configure custom_user_dir_name="GodotNXProbe" to reuse v0.4 profiles.
+## Motion profiles share the application user data directory.
 ## Consumers MUST drop sweep history when side_status(side).revision changes,
 ## or on pose_reset. A newly ready pose starts a new sweep, never joins the old one.
 
@@ -227,7 +227,7 @@ func record_start_diagnostic(outcome: String) -> bool:
 		hands[side] = {"ready":status.get("ready",false), "status":status.get("status",""),
 			"reason":status.get("reason",""), "stream_status":status.get("stream_status",""),
 			"tracking_state":_pose_tracker.status(side).get("state","")}
-	var directory := "user://OpenSaber/Diagnostics"
+	var directory := "user://Diagnostics"
 	if DirAccess.make_dir_recursive_absolute(directory) != OK: return false
 	var file := FileAccess.open(directory.path_join("start-latest.json"), FileAccess.WRITE)
 	if file == null: return false

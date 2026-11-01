@@ -4,7 +4,12 @@
     {
       "path": "project.godot",
       "before_sha256": "a997cc5ef2504853083abde49a8e57740bc671e23ea69e807374161bba1ebc73",
-      "after_sha256": "ae010cb1860059808bd6d3f2207f051eae41e1d03aed1ac3d70c97ef7eb4f3a4"
+      "after_sha256": "0e0337ac7e8e23d93792e47582d3015c88ff3c28bbb7e167b6392e709381977e"
+    },
+    {
+      "path": "game/Constants.gd",
+      "before_sha256": "d78494d4a7d3c685fc478b60d88153855f12085d874852777f6d8764de19d8f7",
+      "after_sha256": "f96165ea2a99b38fc8dd2b9d29a0d26b9e30525140fd251641494e4416862953"
     },
     {
       "path": "game/data/background/endpath.obj",
@@ -609,7 +614,7 @@
     {
       "path": "game/ui/BeatSaverPanel/BeatSaverPanel.gd",
       "before_sha256": "fcbd829a5acf734a2a74b245920499b039415d9b82076bf3a8d5704e4451715b",
-      "after_sha256": "65db83fed22270514d1cda622490d616dd3dc06f4b03ddfc4f730854ff683552"
+      "after_sha256": "7854438145ecfd8671827ec0859182023187d3154f807a16efb4b4487a58a8ac"
     },
     {
       "path": "game/ui/BeatSaverPanel/BeatSaverPanel.tscn",
@@ -633,13 +638,13 @@
     }
   ],
   "implementation": "extensions/integrations/opensaber/profiles/switch/patches/switch.py",
-  "implementation_sha256": "47e3c96a5ad9b494631bbabd947152e1f3f69e8c0a55aac9b52cea73afce7ead",
+  "implementation_sha256": "26189563c9e8373e8799ba4068d97efdc4eff8bc38b46d5888635417a58467d6",
   "validation": [
     "tests/compose/test_upstream_source.py",
     "tools/build.py test"
   ],
   "dependencies": {
-    "restore_catalog.py": "90efa592011ee45c22a5bc22f3144631b8220a4b7e5be2d33b75b4f7c95a12a0",
+    "restore_catalog.py": "16924f184435bcc80391a815730ed40290cb3b5401a83fcceef06231fb4b9179",
     "restore_haptics.py": "8285dea72f0bf55245c2f22d084daf21d77459fd1383387394e80f77d352e54e"
   }
 }

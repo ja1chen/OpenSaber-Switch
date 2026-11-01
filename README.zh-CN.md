@@ -140,8 +140,12 @@ nton build build/final/OpenSaber.nro --sdmc "/switch/OpenSaber/OpenSaber.nro"
 
 快捷方式创建后，NRO 必须继续保留在上述路径。后续更新退出游戏后替换同一路径的 NRO 即可；更改路径则需要重新创建指向新路径的快捷方式。转发器与系统版本的兼容性须按所用工具说明确认；无法启动时，先用完整应用模式检查 NRO 本身。
 
+### 数据目录
+
+Switch 的 `user://` 固定映射到 SD 卡根目录 `sdmc:/OpenSaber/`：设置、成绩、游玩记录和手柄配置位于此目录，歌曲位于 `Songs/`，诊断位于 `Diagnostics/`，原生早期启动日志为 `launch.log`，缓存位于 `cache/` 或引擎自身的缓存子目录；下载临时文件使用 `temp/`、局域网导入使用 `LanImport/`。桌面版使用系统用户数据目录中的 `OpenSaber`，不使用 SD 卡路径。
+
 ## 数据、版权与声明
 
-导入的歌曲位于 Switch 的 `sdmc:/config/GodotNXProbe/OpenSaber/Songs/`。删除歌曲目录前先退出游戏。用户日志、账号资料、设备密钥、未知 NSP 残留和未授权第三方音乐不得进入源码或发布包。项目不会自动修改设备安全配置、获取密钥或安装软件；设备端转发器可用不代表完整 NSP 已获平台认证。
+导入的歌曲位于 Switch 的 `sdmc:/OpenSaber/Songs/`。删除歌曲目录前先退出游戏。用户日志、账号资料、设备密钥、未知 NSP 残留和未授权第三方音乐不得进入源码或发布包。项目不会自动修改设备安全配置、获取密钥或安装软件；设备端转发器可用不代表完整 NSP 已获平台认证。
 
 Open Saber 上游采用 MIT 许可。项目参考了 OpenSaberPlus 的 V4 索引转换思路并保留其 MIT 许可；它不是固定游戏上游，也不是运行时依赖。Godot、字体、原生库和原创歌曲各有相应声明，归属汇总见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。项目自有代码尚未选定统一的仓库级许可证，不能从第三方许可证推定。

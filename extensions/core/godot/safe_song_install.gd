@@ -1,13 +1,13 @@
 extends RefCounted
 ## Offline, fail-closed ZIP installer. Never calls HTTP, executes map resources, or
-## changes settings. Only our own user://OpenSaber/Songs directory is writable.
+## changes settings. Only our own user://Songs directory is writable.
 ## Run this synchronous operation on a caller-owned worker if the UI must remain
 ## responsive; cancel_check must then be thread-safe. Cancellation is cooperative.
 ## Files and JSON are preserved byte-for-byte, never converted or stripped.
 
 const V4 = preload("beatmap_v4.gd")
 
-const SONGS_DIRECTORY := "user://OpenSaber/Songs"
+const SONGS_DIRECTORY := "user://Songs"
 const MAX_ARCHIVE_BYTES := 64 * 1024 * 1024
 const MAX_FILE_BYTES := 64 * 1024 * 1024
 const MAX_TOTAL_BYTES := 128 * 1024 * 1024

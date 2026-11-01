@@ -115,11 +115,11 @@ var _cancel_button: Button
 ''')
         s=func(s,'download_next','''func download_next() -> void:
 	if _download_active or downloading.is_empty(): return
-	if DirAccess.make_dir_recursive_absolute("user://OpenSaber/temp") != OK:
+	if DirAccess.make_dir_recursive_absolute("user://temp") != OK:
 		label.text = "Cannot create download temporary directory"
 		return
 	_download_active = true
-	_download_temp = "user://OpenSaber/temp/catalog-%s.zip" % Crypto.new().generate_random_bytes(12).hex_encode()
+	_download_temp = "user://temp/catalog-%s.zip" % Crypto.new().generate_random_bytes(12).hex_encode()
 	httpdownload.download_file = _download_temp
 	httpdownload.request(downloading[0][1].downloadURL)
 	label.text = "Downloading: %s (%d queued)" % [downloading[0][0], downloading.size()-1]

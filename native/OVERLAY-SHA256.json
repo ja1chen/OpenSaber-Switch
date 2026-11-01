@@ -8,7 +8,7 @@
   "platform/nx/audio_driver_nx.cpp": "247ce28e9eee0ee73e3c640e2a7084d7108b4919010dec95925a0ef991403548",
   "platform/nx/detect.py": "9182fe3ee7a4532e9021adf129bf2ffebbc73d8d4f79dd4042fdddfedb23078d",
   "platform/nx/godot_nx.cpp": "fec2262063437733bcbb07c364f437bb46f9237d714524f7363f462a354d252d",
-  "platform/nx/nx_boot_log.cpp": "94fb31bd4766ca12c2e0617e9112496700814c65cfcbe32f77d71af1bc59b392",
+  "platform/nx/nx_boot_log.cpp": "51b305c92a7228530cdd667169b56224d5c18ae371c4f9d31144c37622e149d4",
   "platform/nx/nx_boot_log.h": "71aeb368cab64a6dbb0a9fa0062bc7ad4d186bc1ef6cc46da93bea5601355426",
   "platform/nx/nx_haptics.h": "ed5f4d30193b564a0db066c0b36dd60c591f50f1135eec61d8136dd721c5f7cb",
   "platform/nx/nx_haptics_core.h": "b487f1c09f45c4b808e4b4141cf945da5b45443ba21111618f3e367c9721cae1",
@@ -19,6 +19,6 @@
   "platform/nx/nx_motion_core.h": "59e65f5707b8a2b5f27f8b09e1379b2406f6aa0795cced39b09d3f4fafbd972f",
   "platform/nx/nx_program_cache_bounds.h": "4179678cbfa95ddf4439b60a2b684dc6762f86b9bf5d398f8952e9d4bd2a210e",
   "platform/nx/nx_runtime_diagnostics.h": "72ca9b6c1398a5916ff07c9c024bae4ae61fb2c92ef459192f537bfe412466fd",
-  "platform/nx/os_nx.cpp": "b3aa8a7eeeeaef1520ba592f632f2c696c6b8ee83554aa168c553ad294983cbf",
+  "platform/nx/os_nx.cpp": "2a488320238214859150760f1b265793569ac035c29541359d51f02a70487b8d",
   "platform/nx/os_nx.h": "8325e1dfe71e89a97ab479e50f1ddac3c78ea4e9a390ae9b5e4fdaed61ad1ffe"
 }
