@@ -20,7 +20,7 @@ APP_BUNDLE_ID=com.example.SaberCam APP_TEAM_ID=YOUR_TEAM_ID \
 
 显式 `xcodebuild` 构建参数优先于非空环境变量，随后依次是本地配置和仓库默认值。`SABER_CAM_DERIVED_DATA` 可覆盖脚本的本地中间产物目录。终端环境变量不会自动配置从 Dock 打开的 Xcode；Scheme 的运行环境变量也不是构建签名设置。
 
-模拟器用于构建与界面检查，不能证明摄像头识别、局域网或 Switch 真机体验。进入后台暂停相机和共享；返回前台自动恢复此前开启的共享，用户主动停止则保持关闭。手机跨越 90° 方向象限时自动适配识别与预览，不需要重新连接；旧图像参考重建期间游戏保持当前姿态。[Apple：RotationCoordinator](https://developer.apple.com/documentation/avfoundation/avcapturedevice/rotationcoordinator)
+模拟器用于构建与界面检查，不能证明摄像头识别、局域网或 Switch 真机体验。共享开启时（包括等待连接）阻止系统自动锁屏；停止共享或进入后台时恢复系统原有的自动锁屏设置，手动锁屏不受影响。进入后台暂停相机和共享；返回前台自动恢复此前开启的共享，用户主动停止则保持关闭。手机跨越 90° 方向象限时自动适配识别与预览，不需要重新连接；旧图像参考重建期间游戏保持当前姿态。[Apple：RotationCoordinator](https://developer.apple.com/documentation/avfoundation/avcapturedevice/rotationcoordinator)
 
 iPhone 请求 **60 FPS**：从前置普通广角摄像头的格式列表选择支持该帧率的 `activeFormat`，将最短和最长帧间隔均设为 1/60 秒。先优先达到输出分辨率，再优先 4:3 和较小的原生格式：可用时输出 640 × 480；只有合适的 16:9 格式时输出 640 × 360。低分辨率 4:3 格式不能抢先于清晰度更高的可用格式；全部格式都较小时，使用其中最接近目标的尺寸，不因此停止采集。输出不放大、不超过 640 × 480，并保持传感器宽高比，避免为了 60 FPS 让 Vision 处理完整高分辨率图像。没有支持 60 FPS 的格式时明确提示，不能把 30 FPS 当成已经达到目标。配置格式和帧间隔后不再设置会覆盖它们的 session preset。[Apple：采集格式](https://developer.apple.com/documentation/avfoundation/capture-device-formats) · [最短帧间隔](https://developer.apple.com/documentation/avfoundation/avcapturedevice/activevideominframeduration)
 

@@ -2,6 +2,7 @@ import SwiftUI
 import Combine
 import AVFoundation
 import CameraTracking
+import UIKit
 
 private final class BroadcasterRelay: @unchecked Sendable {
     private let lock = NSLock()
@@ -16,7 +17,9 @@ private final class BroadcasterRelay: @unchecked Sendable {
 @MainActor
 final class SaberCamModel: ObservableObject {
     enum State { case idle, starting, waiting, connected }
-    @Published var state: State = .idle
+    @Published var state: State = .idle {
+        didSet { UIApplication.shared.isIdleTimerDisabled = state != .idle }
+    }
     @Published var message = ""
     @Published var preview: CameraPacket?
     @Published var previewAspect = 3.0/4.0
