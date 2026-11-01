@@ -144,7 +144,7 @@ def main():
             run([godot,"--headless","--path",project,"--editor","--import"],env,args.dry_run)
             run([godot,"--headless","--path",project,"--export-pack","Switch PCK",raw],env,args.dry_run)
             if args.dry_run:
-                print("POST_EXPORT: inject exact raw CJK OTF, verify PCK, write exclusive output",out);return
+                print("POST_EXPORT: inject exact raw CJK OTF and redistribution notices, verify PCK, write exclusive output",out);return
             original=v.read_bounded(raw);files=unpack(original)
             # Godot exports an imported font resource, but load_dynamic_font
             # deliberately reads the original raw OTF. Generic export omits it.
@@ -156,6 +156,8 @@ def main():
                 intro=(project/intro_path).read_bytes()
                 v.require(intro.startswith(b"OSINTRO1") and len(intro)<=16*1024*1024,"Invalid bounded intro archive")
                 files[intro_path]=intro
+            from license_bundle import collect as collect_licenses
+            files.update(collect_licenses(ROOT))
             final=pack(original,files);v.verify_pck(final)
             v.require(unpack(final)==files,"PCK post-export roundtrip mismatch")
             out.parent.mkdir(parents=True,exist_ok=True);v.write_new(out,final)

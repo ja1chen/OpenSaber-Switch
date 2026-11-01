@@ -1,5 +1,5 @@
 {
-  "source": "User-supplied startup clip",
+  "source": "User-supplied AI-generated startup visuals and audio",
   "source_sha256": "bc4a8c00f3d25fd183dea6a624f321e62cddfec6bd83deb805e5575d0a75b479",
   "duration": 4.906006,
   "fps": 20,
@@ -10,5 +10,6 @@
   "audio_sha256": "fc057ef9fa202df73a6e5dba818151ae71b8be413e35ff8e682bbc2ff5e1df00",
   "conversion": "Resampled existing 896x880 JPEG archive at 24 fps to 448x440, 20 fps using ffmpeg fps and Lanczos, JPEG q2; WAV copied byte-for-byte.",
   "runtime": "Bounded lookahead JPEG decode on worker, one reusable texture, original audio and duration.",
-  "parent_frames_sha256": "d2da04b1b656468c64d75edba1b39511b53eb27c68459f4c7600c8fe2644a3de"
+  "parent_frames_sha256": "d2da04b1b656468c64d75edba1b39511b53eb27c68459f4c7600c8fe2644a3de",
+  "redistribution_status": "Generation service and applicable distribution terms have not been documented; no blanket MIT license is asserted for this asset."
 }

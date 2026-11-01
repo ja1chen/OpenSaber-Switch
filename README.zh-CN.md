@@ -2,7 +2,19 @@
 
 [English](README.md) | [第三方声明 / Third-party notices](THIRD_PARTY_NOTICES.md)
 
-OpenSaber Motion 将 [Open Saber](https://github.com/leandrodreamer/BeepSaber) 适配到 Nintendo Switch，提供电视界面和 Joy-Con 体感输入。游戏场景、谱面读取和基础评分来自固定上游。当前包含 Switch NRO、Mac 摄像头辅助入口和开发中的 iPhone 辅助应用 Saber Cam。
+OpenSaber Motion 是基于 [Open Saber / BeepSaber](https://github.com/leandrodreamer/BeepSaber) 的 Nintendo Switch 自制游戏适配项目，提供 Joy-Con 体感控制，并可通过 iPhone 辅助应用 Saber Cam 跟踪头部和双手。项目建立在上游节奏游戏、Godot NX 和 Mesa Switch 之上；本仓库维护 Switch 集成、手柄与摄像头输入、电视界面和可复现构建配方，不将底层游戏引擎或图形驱动作为本项目原创。
+
+## 上游基础与本项目贡献
+
+| 基础组件 | 上游提供 | 本仓库维护 |
+| --- | --- | --- |
+| [Open Saber / BeepSaber](https://github.com/leandrodreamer/BeepSaber) | 游戏场景、谱面读取、基础评分和保留的游戏资源。 | 源码筛选及兼容补丁、Switch 界面与导航、曲库和谱面格式支持、体感输入集成。 |
+| [Godot NX](https://github.com/Decryptu/godot)，基于 [Godot](https://github.com/godotengine/godot) | 引擎及 Nintendo Switch 平台移植。 | 原生 overlay、`NXMotion` 桥接、必需模块配置及构建集成。 |
+| [Mesa Switch](https://github.com/danfromtico/mesa-switch) | 图形实现及 Switch 支持。 | 固定 Mesa 26 的构建配方、声明的项目补丁和引擎链接集成。 |
+| Apple 系统框架和 [SDL](https://github.com/libsdl-org/SDL) | Apple 相机、视觉识别和网络 API；Mac 辅助程序使用的 SDL 手柄接口。 | Saber Cam、自有跟踪代码、网络协议、发送端平滑与远近补偿、游戏坐标映射。 |
+| 字体与媒体 | Noto、Roboto 字体及保留的上游游戏资源，各自遵循适用条款。 | 三首原创歌曲与谱面；资源来源与许可单独记录，不从代码许可推定。 |
+
+`third_party/` 的三个子模块均固定提交；项目补丁保存在子模块之外，生成工程由筛选后的上游文件和本地覆盖层装配而成。OpenSaberPlus 是 V4 转换思路的参考，不是运行时依赖。来源边界和许可限制见[构建架构](docs/BUILD-ARCHITECTURE.md)与[第三方声明](THIRD_PARTY_NOTICES.md)。本项目是独立自制软件，不是 Nintendo 官方产品，也不代表上游作者背书。
 
 ## 与原版的主要差异
 
@@ -148,4 +160,6 @@ Switch 的 `user://` 固定映射到 SD 卡根目录 `sdmc:/OpenSaber/`：设置
 
 导入的歌曲位于 Switch 的 `sdmc:/OpenSaber/Songs/`。删除歌曲目录前先退出游戏。用户日志、账号资料、设备密钥、未知 NSP 残留和未授权第三方音乐不得进入源码或发布包。项目不会自动修改设备安全配置、获取密钥或安装软件；设备端转发器可用不代表完整 NSP 已获平台认证。
 
-Open Saber 上游采用 MIT 许可。项目参考了 OpenSaberPlus 的 V4 索引转换思路并保留其 MIT 许可；它不是固定游戏上游，也不是运行时依赖。Godot、字体、原生库和原创歌曲各有相应声明，归属汇总见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。项目自有代码尚未选定统一的仓库级许可证，不能从第三方许可证推定。
+Open Saber 上游采用 MIT 许可。项目参考了 OpenSaberPlus 的 V4 索引转换思路并保留其 MIT 许可；它不是固定游戏上游，也不是运行时依赖。Godot、字体、原生库和原创歌曲各有相应声明，归属及待核实事项见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。项目自有代码尚未选定统一的仓库级许可证，不能从第三方许可证推定。
+
+Portable PCK 导出将保留的版权与许可文本写入游戏包内的 `licenses/`。这不代表尚未核实的资源已获授权，也不代表 Mesa 26 逐组件版权声明已经齐全；分发限制见第三方声明。已有 NRO 在重新构建前不会改变。

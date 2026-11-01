@@ -1,63 +1,39 @@
-# Runtime licences for the original Godot 4 NX probe
+# 原生依赖的版权与许可
 
-Keep this directory (except the audit-only `sources/` cache) with the NRO and its documentation. The probe project and local six-axis engine additions use the root MIT LICENSE, shipped in both deliveries. These notices do not relicense third-party components.
+本目录保留 Godot NX、Switch 运行库、编译器运行库及图形组件的第三方声明，不改变这些组件的许可证。项目自有代码的许可由仓库根目录声明确定，不能从本目录任一第三方许可证推定。
 
-This is a practical notice collection, not legal advice or a certification of public-release compliance. It covers the fixed Godot NX source and the libraries supplied to this build's linker, not every package installed in the toolchain.
+## 当前源码与范围
 
-## Version 0.3.0 project update
+- Godot NX 固定提交及项目 overlay 由 `native/source-locks/godot-nx.json` 管理。`godot/LICENSE.txt`、`godot/COPYRIGHT.txt` 保留上游完整声明，包含一些未启用的模块；它们不是最终二进制的逐对象清单。
+- 当前图形栈为 Mesa Switch 26.2.4，固定提交及补丁见 `native/source-locks/mesa-switch.json`。`mesa26/license.rst` 和 `mesa26/licenses/` 是该提交的上游许可说明及许可文本，包含源码树中不同组件使用的条款；保留 GPL 文本不表示当前游戏链接了 GPL 组件。
+- `mesa/` 对应原先的 Mesa 20.1.0-rc3 与 devkitPro 补丁，只保留其原始版权材料，不作为 Mesa 26 的完整声明。Mesa 26 各编译组件的逐文件版权仍需结合实际链接来源补齐，尤其不能仅凭通用 MIT 文本宣称完成审核。
+- `SOURCES.json` 中的 `installed_packages` 记录原声明集合的包来源；它不是当前构建环境的实时清单。当前引擎、Mesa 锁定信息及构建配方是重建输入的权威位置。
+- FreeType、PNG、zlib、Mbed TLS、HarfBuzz、Graphite、ICU 等由 Godot 内置源码构建。已有 `godot/bundled/` 及 Godot 总版权声明应同时保留，不用系统安装包的许可冒充内置版本。
 
-Version 0.3.0 reuses the exact 0.2.1 GUARD runtime ELF. Its original GDScript orientation solver, guide, models and tests are covered by the root MIT licence. No new third-party runtime library, artwork or font was added. The 0.2.1 engine patch below remains unchanged.
+## 声明位置与许可选择
 
-## Build scope
+| 组件 | 声明位置与说明 |
+| --- | --- |
+| libnx | `libnx/`；根许可及逐文件补充声明。 |
+| ENet、Ogg/Vorbis、WebP、Wslay、PCRE2 | `portlibs/`；保留各自版权、许可及 WebP 专利声明。 |
+| Zstandard | `portlibs/zstd-LICENSE.txt`；采用其双许可证中的 BSD 选项。 |
+| FreeType | `common/FTL.txt` 与 `godot/bundled/freetype/`；采用 FreeType License 选项并保留署名。 |
+| newlib | `newlib/`；多许可证版权文件、AArch64 和 devkitPro 补充声明。 |
+| GCC/libstdc++ 运行库 | `gcc-runtime/`、`common/`；GPLv3 与 GCC Runtime Library Exception 3.1 必须一并保留，例外的适用仍有编译条件。 |
+| libdrm_nouveau、Theora、miniupnpc | 保守保留的旧链接输入声明；不能据文件存在断言当前程序使用了它们。 |
 
-- Local 0.2.1 GUARD additions: `patches/nx-guard-sixaxis.patch` contains the existing six-axis bridge plus a main-entry mode guard and finite startup diagnostics. No extra third-party runtime library was added.
-- Godot: Decryptu/godot commit `1467fbb330a5085e09f7abdbe308d6dd0e117957`. `godot/LICENSE.txt` and `godot/COPYRIGHT.txt` are unchanged copies from that checkout. COPYRIGHT deliberately includes the engine's complete upstream notice collection, including some disabled modules; it is not an exact runtime SBOM.
-- The expanded SCons link command supplied `EGL`, `GLESv2`, `glapi`, `drm_nouveau`, `theora`, `theoradec`, `vorbisfile`, `vorbis`, `ogg`, `webp`, `enet`, `wslay`, `miniupnpc`, `pcre2-32`, `zstd`, `nx` and `m`.
-- FreeType, PNG, zlib, Mbed TLS, HarfBuzz, Graphite and ICU are Godot-bundled builds. Their installed portlibs counterparts must not be inferred to be linked. Godot's copyright collection covers these bundled components; additional original notices are retained under `godot/bundled/`.
-- Theora and UPnP modules are disabled, but their archives still appear on the NX link command. Their notices are included conservatively. A static-link command alone does not prove that any particular archive member survived dead-code elimination. The earlier 0.2.0 build did not retain a map. The 0.2.1 GUARD build retains an unstripped ELF and linker map locally for diagnosis; this notice collection still conservatively describes link inputs, not an exhaustive surviving-member inventory.
-- GCC's C/C++ startup and runtime support, libstdc++ and newlib are relevant to the final executable. The compiler, debugger and binutils programs are build tools, not included software in the NRO.
-- FFmpeg, libmad, mpv, MuPDF and other unrelated installed packages are outside this notice collection. Installing a package does not imply linking it.
+编译器、Meson、CMake、FFmpeg、FontTools 等构建工具的安装不等于其程序代码被链接进 NRO。反过来，静态链接也不免除所纳入运行库的版权义务。源文件许可证、链接输入和最终保留对象应分别核实。
 
-## External runtime and link-input notices
-
-| Component / installed package | Notice location | Basis |
-| --- | --- | --- |
-| libnx 4.12.0-1 | `libnx/` | ISC-style root licence plus retained per-file BSD/other notices from v4.12.0 |
-| switch-mesa 20.1.0-5 | `mesa/` | Mesa MIT and component-specific notices, including Khronos and C11 threading notices |
-| libdrm_nouveau 1.0.1-2 | `libdrm_nouveau/` | Actual source/header notices; package metadata labels the package MIT |
-| ENet 1.3.17-1 | `portlibs/enet-LICENSE.txt` | MIT |
-| Ogg 1.3.4-2 / Vorbis 1.3.7-1 | `portlibs/libogg-COPYING.txt`, `libvorbis-COPYING.txt` | Xiph BSD-style licences |
-| WebP 1.0.2-2 | `portlibs/libwebp-*` | BSD-style licence, authors and additional patent grant |
-| Wslay 1.1.0-1 | `portlibs/wslay-COPYING.txt` | MIT |
-| PCRE2 10.33-1 | `portlibs/pcre2-LICENCE.txt` | Upstream BSD-style licence |
-| Zstandard 1.5.7-1 | `portlibs/zstd-LICENSE.txt` | BSD option selected from its BSD-or-GPL dual licence |
-| Theora 1.2.0alpha1-1 | `portlibs/theora-COPYING.txt` | Conservatively retained link-input notice |
-| miniupnpc 2.1.20190824-1 | `portlibs/miniupnpc-LICENSE.txt` | Exact dated source release's BSD-style notice; conservatively retained |
-| newlib 4.6.0.20260123-4 | `newlib/` | Upstream multi-licence copyright file, AArch64 notices and devkitPro patch notices |
-| GCC / libstdc++ 15.2.0-7 | `gcc-runtime/`, `common/` | GPLv3 with GCC Runtime Library Exception 3.1; supplementary header and imported-component notices |
-
-The Mesa package is specifically **20.1.0-rc3 plus devkitPro's patch**, not upstream final 20.1.0. Its source archive and patch SHA-256 values match the official package recipe. The libdrm_nouveau and miniupnpc source archive hashes also match their official recipes. Exact sources, package versions and retained-file hashes are recorded in `SOURCES.json`.
-
-The GCC runtime exception is part of the applicable terms; including GPL text here does not assert that the independent probe project is GPL-licensed. The exception has conditions, including eligible compilation. Supplementary notices for fast_float, Ryu and installed C++ headers are conservative and do not claim their code was pulled into this NRO. Newlib's complete upstream copyright file also describes other targets, including Linux-only LGPL sections, which are not an assertion that those implementations were used for aarch64-none-elf.
-
-## Attributions and source availability
+## 必须保留的署名与源文件
 
 This software uses Godot Engine and FreeType. This software is based in part on the work of the Independent JPEG Group.
 
-This product includes software developed by the University of California, Berkeley and its contributors. Additional copyright owners and permission notices are preserved in the accompanying files. No endorsement by any upstream author is implied.
+This product includes software developed by the University of California, Berkeley and its contributors. No endorsement by any upstream author is implied.
 
-Godot's built-in CA certificate bundle is covered by MPL-2.0. Its exact, unmodified source is included at `godot/bundled/certs/ca-bundle.crt`, with MPL-2.0 text in `godot/COPYRIGHT.txt`. It is also available in the [fixed engine source](https://github.com/Decryptu/godot/blob/1467fbb330a5085e09f7abdbe308d6dd0e117957/thirdparty/certs/ca-bundle.crt). This source file must not be discarded with the audit cache.
+Godot 内置 CA 证书集合的原始文件保存在 `godot/bundled/certs/ca-bundle.crt`，适用 MPL-2.0，文本见 `godot/COPYRIGHT.txt`。该文件属于需要保留的依赖源文件，不是用户凭证或可丢弃的验证日志。
 
-## Limits and packaging checks
+## 分发边界
 
-1. Ship all notice directories, `README.md`, `SOURCES.json` and `SHA256SUMS.txt`; `sources/` contains audit inputs, recipes, extraction scripts and source archives and can be omitted from the lightweight binary package.
-2. No final archive-member inventory was available. Mesa, libnx, newlib and C++ source/header notices intentionally preserve a superset, while unrelated installed packages are excluded.
-3. libdrm_nouveau v1.0.1 has no top-level licence file, and `source/bomap.c` has no standalone copyright/licence statement. The official package declares MIT, and all available source/header licence blocks are retained. Do not represent that metadata as an independently verified licence grant for every unmarked file; clarify upstream provenance if preparing a public release.
-4. The newlib/GCC versioned devkitPro patches were retrieved from the official buildscript repository, and their hashes are recorded. Their filenames match the installed package versions; the OCI does not provide a full source-to-binary build attestation.
-5. This collection does not review Nintendo platform terms, the probe's original assets, or any future additions. Revisit notices and provenance if engine, toolchain, link flags or assets change.
+构建导出应携带许可证及版权声明；仓库文档中的链接不能自动替代每个组件要求的随包材料。`SHA256SUMS.txt` 用于检查本目录材料的完整性，不证明授权已齐备。工具链源码补丁来源也不构成完整的源码到二进制认证。
 
-Godot's own guidance recommends retaining its copyright file with a game's distribution: [Complying with licences](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html).
-
-## Added UI font in 0.4.0
-
-The bundled Probe UI Sans SC is a renamed, subset derivative of the preinstalled official Noto Sans CJK SC face. It remains under SIL OFL 1.1, not the probe's MIT license. See NotoSansCJK-OFL.txt and reference/ui-font-manifest.json for source and output hashes. FontTools is a build tool, not embedded runtime code.
+本集合不证明启动片段和上游媒体资源已经获准分发，不审核平台认证或商标授权。Mesa 26 逐组件版权覆盖、资源来源和历史构建工具的许可问题仍见根目录 `THIRD_PARTY_NOTICES.md`。参见 [Godot 官方分发许可说明](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)。

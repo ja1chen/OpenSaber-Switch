@@ -2,7 +2,19 @@
 
 [简体中文](README.zh-CN.md) | [Third-party notices / 第三方声明](THIRD_PARTY_NOTICES.md)
 
-OpenSaber Motion adapts [Open Saber](https://github.com/leandrodreamer/BeepSaber) to Nintendo Switch with TV-oriented controls and Joy-Con motion input. Game scenes, map loading and core scoring originate in the pinned upstream. The project includes a Switch NRO, a macOS camera helper and the in-development Saber Cam iPhone companion.
+OpenSaber Motion is a Nintendo Switch homebrew adaptation of [Open Saber / BeepSaber](https://github.com/leandrodreamer/BeepSaber), with Joy-Con motion controls and optional iPhone head and hand tracking through Saber Cam. It builds on the upstream rhythm game, Godot NX and Mesa Switch. This repository maintains the Switch integration, controller and camera input, TV interface, and reproducible build recipes; it does not implement the underlying game engine or graphics driver from scratch.
+
+## Upstream foundations and project contributions
+
+| Foundation | Provided upstream | Maintained in this repository |
+| --- | --- | --- |
+| [Open Saber / BeepSaber](https://github.com/leandrodreamer/BeepSaber) | Game scenes, map loading, core scoring and retained game assets. | Source selection and compatibility patches, Switch UI/navigation, song management and format support, and motion-input integration. |
+| [Godot NX](https://github.com/Decryptu/godot), based on [Godot](https://github.com/godotengine/godot) | Engine and Nintendo Switch platform port. | Native overlay, `NXMotion` bridge, required module configuration and build integration. |
+| [Mesa Switch](https://github.com/danfromtico/mesa-switch) | Graphics implementation and Switch support. | Pinned Mesa 26 build recipes, declared patches and engine linkage. |
+| Apple system frameworks and [SDL](https://github.com/libsdl-org/SDL) | Apple camera/vision/network APIs; SDL controller access for the Mac helper. | Saber Cam, project-owned tracking code, network protocol, sender-side smoothing and distance compensation, and game-coordinate mapping. |
+| Fonts and media | Noto and Roboto fonts, plus retained upstream game resources under their applicable terms. | Three original songs and charts; source and license records are maintained separately from code licensing. |
+
+The three `third_party/` submodules are pinned dependencies. Project patches live outside them; generated projects are assembled from selected upstream files and local overlays. OpenSaberPlus is credited for its V4 conversion approach, not used as a runtime dependency. See [build architecture](docs/BUILD-ARCHITECTURE.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for source boundaries and licensing limits. This is an independent homebrew project, not an official Nintendo product or an endorsement by upstream authors.
 
 ## Differences from upstream
 
@@ -148,4 +160,6 @@ On Switch, `user://` maps to `sdmc:/OpenSaber/` at the SD-card root. Settings, s
 
 Imported songs are stored on the Switch under `sdmc:/OpenSaber/Songs/`. Exit the game before deleting a song directory. User logs, account data, device keys, unknown NSP remnants and unauthorized third-party music must not enter source control or release packages. The project does not automatically change device security settings, obtain keys or install software; a working device-side forwarder does not establish that a full NSP has platform certification.
 
-Upstream Open Saber is MIT licensed. OpenSaberPlus is cited for an indexed V4 conversion approach and its MIT notice is retained; it is not the pinned game upstream or a runtime dependency. Godot, fonts, native libraries and original songs have their own notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the complete attribution map. A single repository-wide license for project-owned code has not been selected; do not infer one from a third-party license.
+Upstream Open Saber is MIT licensed. OpenSaberPlus is cited for an indexed V4 conversion approach and its MIT notice is retained; it is not the pinned game upstream or a runtime dependency. Godot, fonts, native libraries and original songs have their own notices. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the attribution map and unresolved provenance. A single repository-wide license for project-owned code has not been selected; do not infer one from a third-party license.
+
+Portable PCK export embeds the retained copyright and license texts under `licenses/`, alongside the game resources. This does not certify unresolved asset permissions or complete Mesa 26 copyright coverage; see the distribution limits in the third-party notices. Existing NRO files are unchanged until rebuilt.

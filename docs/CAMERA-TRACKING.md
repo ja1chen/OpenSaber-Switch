@@ -286,7 +286,7 @@ OPENSABER_CAMERA_MODE=visual bash tools/run_camera_macos.sh --refresh
 | `extensions/inputs/camera/camera_input.gd`、`camera_motion_input.gd`、`saber_cam_discovery.gd`、`saber_cam_receiver.gd` | 最终位置校验、Mac IMU 归位及 Switch 的显式局域网接收；远近归一化与头部平滑由 Swift 发送端执行。 |
 | `extensions/integrations/opensaber/runtime/original_bridge.gd` | 在实际游戏场景组合位置和姿态，并门控扫掠碰撞。 |
 
-纳入的是独立维护的源码，构建或运行不读取另一个本地工程。没有引入参考工程的录制材料、日志、原始视频预览或调试界面。Saber Cam 的精简界面和局域网连接由本项目实现。参考工程未提供独立许可证；不能将 SDL 或其他依赖的许可套用给这些源码。SDL 来源与许可见 [第三方声明](../THIRD_PARTY_NOTICES.md)。
+纳入的是独立维护的源码，构建或运行不读取另一个本地工程。没有引入参考工程的录制材料、日志、原始视频预览或调试界面。Saber Cam 的精简界面和局域网连接由本项目实现。参考工程 `camera-saber-demo` 为项目维护者自有测试代码，纳入部分属于项目自有代码的授权范围；其依赖仍保留各自许可，不能将 SDL 的许可套用给跟踪源码。SDL 来源与许可见 [第三方声明](../THIRD_PARTY_NOTICES.md)。
 
 ## 验证与延迟诊断
 

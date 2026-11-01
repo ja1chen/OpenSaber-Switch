@@ -1,6 +1,5 @@
 {
-  "created_utc": "2026-10-21",
-  "scope": "Conservative runtime/link-input notice collection; not an exact linked-object SBOM.",
+  "scope": "Retained baseline notice sources; installed_packages is not a live inventory. Current source locks define the native build.",
   "engine": {
     "repository": "https://github.com/Decryptu/godot",
     "commit": "1467fbb330a5085e09f7abdbe308d6dd0e117957",
@@ -405,5 +404,15 @@
     "output_sha256": "75c1a5d9b1ecfb4bfe8854bf1ecd8bbec83830dd6fc3676f753b7c8c9cf94e9e",
     "output_bytes": 99516,
     "fonttools_version": "4.61.1"
+  },
+  "current_mesa": {
+    "repository": "https://github.com/danfromtico/mesa-switch",
+    "commit": "0ff52079ca9e9e837ed27eb95a8d239f439a1864",
+    "version": "26.2.4",
+    "notice_paths": [
+      "docs/license.rst",
+      "licenses/"
+    ],
+    "scope": "Upstream license overview and texts; per-component copyright coverage remains to be completed."
   }
 }
