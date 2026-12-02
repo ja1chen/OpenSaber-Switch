@@ -39,7 +39,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate(); root.add_child(game)
-	while not game._startup_intro.finished: await frames(1)
+	while not game._startup_loading.finished: await frames(1)
 	await frames(5)
 	bridge = game.get_node("SwitchAdapter"); score = root.get_node("Scoreboard")
 	check(bridge.layer.get_node_or_null("GameplayHUD") == null,"no duplicate 2D gameplay statistics")

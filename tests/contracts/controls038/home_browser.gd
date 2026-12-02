@@ -60,7 +60,7 @@ func _initialize() -> void:
 	call_deferred("run")
 func run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate(); root.add_child(game)
-	while not game._startup_intro.finished: await frames(1)
+	while not game._startup_loading.finished: await frames(1)
 	bridge = game.get_node("SwitchAdapter"); browser = bridge.home_browser
 	check(bridge.recenter_direction == "forward" and not bridge.motion.auto_tilt_enabled, "home starts with Forward recentering")
 	var menu = game.menu

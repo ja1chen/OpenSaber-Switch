@@ -68,7 +68,7 @@ func exercise() -> void:
 	var source = FixtureReceiver.new()
 	bridge.saber_cam_receiver = source
 	var browser = bridge.home_browser
-	game._startup_intro.finished = true
+	game._startup_loading.finished = true
 	game.gamestate = game.gamestate_mapselection; bridge.previous_state = game.gamestate
 	await process_frame
 	browser._refresh_saber_cam()

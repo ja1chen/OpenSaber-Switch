@@ -38,7 +38,6 @@ def verify_test_result(name, text):
     markers["render_preparation"]="RENDER_PREPARATION_RESULT"
     markers["stage_lighting"]="STAGE_LIGHTING_RESULT"
     markers["menu_preview"]="MENU_PREVIEW_RESULT"
-    markers["startup_intro"]="STARTUP_INTRO_RESULT"
     markers["v4_beatmap"]="V4_BEATMAP_RESULT"
     markers["stage_rotation"]="STAGE_ROTATION_RESULT"
     markers["title_return"]="TITLE_RETURN_RESULT"
@@ -151,11 +150,6 @@ def main():
             font=(project/FONT).read_bytes()
             v.require(len(font)==16437296 and v.sha256(font)==FONT_SHA, "Unexpected complete CJK face; deliberately update the pin if changing fonts")
             files[FONT]=font
-            intro_path="switch_adapter/intro/clip.frames"
-            if (project/intro_path).is_file():
-                intro=(project/intro_path).read_bytes()
-                v.require(intro.startswith(b"OSINTRO1") and len(intro)<=16*1024*1024,"Invalid bounded intro archive")
-                files[intro_path]=intro
             from license_bundle import collect as collect_licenses
             files.update(collect_licenses(ROOT))
             final=pack(original,files);v.verify_pck(final)
@@ -204,7 +198,7 @@ def main():
             v.require(not out.exists(),"Choose a new isolated test log directory")
         else: out=ROOT/"build/intermediate/current/test-logs"
         out.mkdir(parents=True,exist_ok=True)
-        tests=[("user_data_paths",[]),("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("motion_history",[]),("center_walls",[]),("presentation_controls",[]),("recenter_frames",[]),("auto_tilt",[]),("home_browser",[]),("menu_navigation",[]),("recent_played",[]),("song_preview",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("startup_intro",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[]),("stage_colors",[])]
+        tests=[("user_data_paths",[]),("input_flow",[]),("ui_font",[]),("accel_game",[]),("arm_integration",["--","--wide","--dynamic"]),("particle_lifecycle",[]),("dependency_delta",[]),("tv_layout",[]),("motion_diagnostics",[]),("gyro_pose",[]),("motion_pipeline",[]),("motion_history",[]),("center_walls",[]),("presentation_controls",[]),("recenter_frames",[]),("auto_tilt",[]),("home_browser",[]),("menu_navigation",[]),("recent_played",[]),("song_preview",[]),("render_preparation",[]),("stage_lighting",[]),("menu_preview",[]),("v4_beatmap",[]),("stage_rotation",[]),("title_return",[]),("timing_diagnostics",[]),("song_timing",[]),("v4_light_budget",[]),("stage_colors",[])]
         with tempfile.TemporaryDirectory(prefix="saber-test-") as tmp:
             empty=Path(tmp)/"empty";empty.mkdir();env=godot_env(Path(tmp)/"home");require_host(godot,env,args.dry_run)
             for name,extra in tests:

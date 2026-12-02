@@ -34,7 +34,7 @@ func _initialize() -> void:
 func observe() -> void:
 	if not is_instance_valid(prep) or not prep.warming: return
 	check(not game.song_player.playing and not game.menu.song_preview.playing,"warming stays silent")
-	check(not game._startup_intro.finished and not game.get_node("SwitchAdapter").layer.visible,"warming finishes before home is revealed")
+	check(not game._startup_loading.finished and not game.get_node("SwitchAdapter").layer.visible,"warming finishes before home is revealed")
 	check(pool_state() == pool_before,"warming preserves pooled gameplay state")
 	var visible_count := 0
 	for proxy: GeometryInstance3D in prep._proxies:
@@ -51,7 +51,7 @@ func observe() -> void:
 				if node.has_method("is_released") and proxy.material_override == node.mi.material_override:
 					observed_shared_material = true
 	check(visible_count<=1,"preparation draws one proxy per batch")
-	progress_values.append(game._startup_intro._progress.value)
+	progress_values.append(game._startup_loading._progress.value)
 
 func await_start() -> void:
 	for i in 600:
@@ -63,19 +63,25 @@ func run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate()
 	root.add_child(game)
 	prep = game._render_preparation
+	var loading = game._startup_loading
+	check(ProjectSettings.get_setting("application/boot_splash/image") == "res://game/data/beepsaber_logo.png","original static boot logo is configured")
+	check(loading._loading.is_visible_in_tree() and loading._root.get_child_count() == 1,"resource loading is the only startup overlay at scene entry")
+	check(root.disable_3d and game.menu._bg_img_loader._startup_paused,"scene and cover draws wait for the loading screen")
+	check(not loading.finished and not game.get_node("SwitchAdapter").layer.visible,"menu starts hidden")
 	pool_before = pool_state()
 	check(pool_before.size()==24,"expected pool baseline")
 	process_frame.connect(observe)
-	while not game._startup_intro.finished: await frames(1)
+	while not game._startup_loading.finished: await frames(1)
 	process_frame.disconnect(observe)
 	check(prep.prepared and not prep.warming and prep.runs==1,"startup completes one resource preparation")
+	check(not root.disable_3d and not game.menu._bg_img_loader._startup_paused,"scene and cover draws resume")
 	check(prep.total_batches==prep.completed_batches and prep.total_batches>0,"progress counts completed batches")
 	check(not progress_values.is_empty() and progress_values[0]==0,"startup progress starts at zero")
 	for i in range(1,progress_values.size()): check(progress_values[i]>=progress_values[i-1],"startup progress is monotonic")
-	check(game._startup_intro._progress.value==100,"startup progress ends at 100")
+	check(game._startup_loading._progress.value==100,"startup progress ends at 100")
 	check(observed_proxies>0 and observed_shared_material,"actual game materials are rendered")
 	check(observed_particles,"cut particles emit during preparation")
-	check(not is_instance_valid(prep._stage) and not game._startup_intro._layer.visible,"startup removes proxies and loading overlay")
+	check(not is_instance_valid(prep._stage) and not game._startup_loading._layer.visible,"startup removes proxies and loading overlay")
 	check(prep.warm_report.get("phase","")=="before_menu","report identifies pre-menu preparation")
 	check(prep.warm_report.get("gpu_draw_completed",false)==(DisplayServer.get_name()!="headless"),"headless result never claims GPU rendering")
 	check(prep.warm_report.get("worker_thread_compilation",true)==false,"preparation never claims background GL compilation")

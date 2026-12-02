@@ -176,7 +176,7 @@ func run() -> void:
 	motion.queue_free();await process_frame
 	# Real scene: Auto tilt remains active in Dynamic mode, with no old-tip cut across capture.
 	var game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
-	while not game._startup_intro.finished:await process_frame
+	while not game._startup_loading.finished:await process_frame
 	var bridge=game.get_node("SwitchAdapter");bridge.set_physics_process(false);bridge.set_process(false);bridge.previous_state=game.gamestate
 	check(bridge.recenter_direction=="forward" and not bridge.motion.auto_tilt_enabled,"default Forward does not enable Auto tilt")
 	var old_motion=bridge.motion;old_motion.set_process(false);old_motion.set_physics_process(false)

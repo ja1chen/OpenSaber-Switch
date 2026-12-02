@@ -78,26 +78,6 @@
       "target": "switch_adapter/immediate_motion_runtime.gd"
     },
     {
-      "source": "apps/switch/assets/intro/SOURCE.json",
-      "target": "switch_adapter/intro/SOURCE.json"
-    },
-    {
-      "source": "apps/switch/assets/intro/clip.frames",
-      "target": "switch_adapter/intro/clip.frames"
-    },
-    {
-      "source": "apps/switch/assets/intro/clip.wav",
-      "target": "switch_adapter/intro/clip.wav"
-    },
-    {
-      "source": "extensions/integrations/opensaber/runtime/intro_probe.gd",
-      "target": "switch_adapter/intro_probe.gd"
-    },
-    {
-      "source": "extensions/integrations/opensaber/runtime/intro_round_corners.gdshader",
-      "target": "switch_adapter/intro_round_corners.gdshader"
-    },
-    {
       "source": "extensions/integrations/opensaber/runtime/lan_import_panel.gd",
       "target": "switch_adapter/lan_import_panel.gd"
     },
@@ -170,8 +150,8 @@
       "target": "switch_adapter/stage_rotation.gd"
     },
     {
-      "source": "extensions/integrations/opensaber/runtime/startup_intro.gd",
-      "target": "switch_adapter/startup_intro.gd"
+      "source": "extensions/integrations/opensaber/runtime/startup_loading.gd",
+      "target": "switch_adapter/startup_loading.gd"
     },
     {
       "source": "extensions/integrations/opensaber/runtime/timing_diagnostics.gd",

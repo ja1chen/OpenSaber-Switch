@@ -9,7 +9,7 @@ func frames(n: int = 3) -> void:
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
 	var game = load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
-	while not game._startup_intro.finished: await frames(1)
+	while not game._startup_loading.finished: await frames(1)
 	var menu = game.menu
 	var history = root.get_node("PlayCount")
 	var songs = menu._all_songs.duplicate()

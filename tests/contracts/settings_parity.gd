@@ -12,7 +12,7 @@ func check(value: bool, label: String) -> void:
 func _run() -> void:
 	var game = load("res://game/BeepSaber_Game.tscn").instantiate()
 	root.add_child(game)
-	while not game._startup_intro.finished: await process_frame
+	while not game._startup_loading.finished: await process_frame
 	var settings = root.get_node("Settings")
 	var original := {}
 	for key in settings.default_values: original[key] = settings.get(key)

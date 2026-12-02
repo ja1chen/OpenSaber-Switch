@@ -45,7 +45,7 @@ func _mock(url: String, purpose: String) -> Dictionary:
 func _run() -> void:
 	game = load("res://game/BeepSaber_Game.tscn").instantiate()
 	root.add_child(game)
-	while not game._startup_intro.finished: await process_frame
+	while not game._startup_loading.finished: await process_frame
 	while not game.menu._startup_preview_ready: await process_frame
 	bridge = game.get_node("SwitchAdapter")
 	panel = bridge.catalog_panel

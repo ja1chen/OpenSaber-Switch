@@ -2,10 +2,10 @@ extends Node
 const CoverPolicy = preload("res://switch_adapter/cover_policy.gd")
 var _queue: Array = []
 var _cache: Dictionary = {}
-var _intro_paused := false
+var _startup_paused := false
 
-func set_intro_paused(paused: bool) -> void:
-	_intro_paused = paused
+func set_startup_paused(paused: bool) -> void:
+	_startup_paused = paused
 
 func clear_pending() -> void:
 	_queue.clear()
@@ -14,7 +14,7 @@ func load_texture(path: String, callback: Callable, main: bool, index: int) -> v
 	if main: _queue = _queue.filter(func(item: Array) -> bool: return not item[2])
 	_queue.append([path, callback, main, index])
 func _process(_dt: float) -> void:
-	if _intro_paused or _queue.is_empty(): return
+	if _startup_paused or _queue.is_empty(): return
 	var item: Array = _queue.pop_front()
 	var path: String = item[0]
 	var tex: Texture2D = _cache.get(path)

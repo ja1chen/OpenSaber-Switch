@@ -271,7 +271,7 @@ func controls() -> Array[Control]:
 		menu.get_node("LoadPlaylists_Button"),menu.delete_button,menu.get_node("Play_Button")]
 
 func _home_visible() -> bool:
-	return bridge.initialized and bridge.game._startup_intro.finished and bridge.game.gamestate==bridge.game.gamestate_mapselection and not bridge.game.map_source_dialogs.visible and not bridge.lan_panel.visible
+	return bridge.initialized and bridge.game._startup_loading.finished and bridge.game.gamestate==bridge.game.gamestate_mapselection and not bridge.game.map_source_dialogs.visible and not bridge.lan_panel.visible
 
 func available() -> bool:
 	return _home_visible() and not bridge.game._map_start_in_progress and not bridge.game.highscore_keyboard.visible and not menu.playlist_selector.get_popup().visible
@@ -399,7 +399,7 @@ func current_tab() -> int:
 	return 0
 
 func _tabs_visible() -> bool:
-	return bridge.initialized and bridge.game._startup_intro.finished and bridge.game.gamestate in [bridge.game.gamestate_mapselection, bridge.game.gamestate_settings] and not bridge.lan_panel.visible
+	return bridge.initialized and bridge.game._startup_loading.finished and bridge.game.gamestate in [bridge.game.gamestate_mapselection, bridge.game.gamestate_settings] and not bridge.lan_panel.visible
 
 func _tabs_available() -> bool:
 	if not _tabs_visible() or bridge.game._map_start_in_progress: return false

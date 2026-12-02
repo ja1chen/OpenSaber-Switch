@@ -28,19 +28,19 @@ func run() -> void:
 	menu = game.menu
 	check(not menu.song_preview.playing and menu.song_preview.stream == null,"playlist initialization does not load or play preview")
 	await frames(12)
-	check(game.get_node("SwitchAdapter").initialized,"TV menu initializes during splash")
-	check(not menu._startup_preview_ready and not menu.song_preview.playing,"splash prevents startup preview")
+	check(game.get_node("SwitchAdapter").initialized,"TV menu initializes during resource loading")
+	check(not menu._startup_preview_ready and not menu.song_preview.playing,"resource loading prevents startup preview")
 	menu._select_song(1)
 	menu._select_song(2)
 	await frames(12)
-	check(menu.song_preview.stream == null and menu.get_node("song_prev/stop_prev").is_stopped(),"selection changes during splash stay silent without starting preview timer")
+	check(menu.song_preview.stream == null and menu.get_node("song_prev/stop_prev").is_stopped(),"selection changes during loading stay silent without starting preview timer")
 	# A slow startup cannot expire a fixed-delay audio gate.
 	OS.delay_msec(400)
 	await frames(2)
-	check(not menu.song_preview.playing,"slow startup remains silent while splash exists")
-	# Removing the splash while another screen is open must not start audio.
+	check(not menu.song_preview.playing,"slow resource loading remains silent")
+	# Finishing resource loading while another screen is open must not start audio.
 	game._transition_game_state(game.gamestate_settings)
-	while not game._startup_intro.finished: await frames(1)
+	while not game._startup_loading.finished: await frames(1)
 	await frames(6)
 	check(not menu._startup_preview_ready and not menu.song_preview.playing,"startup preview waits for the actual song menu")
 	game._main_menu_button()

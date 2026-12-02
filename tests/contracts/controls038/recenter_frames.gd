@@ -33,7 +33,7 @@ func reset_helpers(bridge) -> void:
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
 	var game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
-	while not game._startup_intro.finished:await process_frame
+	while not game._startup_loading.finished:await process_frame
 	var bridge=game.get_node("SwitchAdapter")
 	bridge.set_process(false);bridge.set_physics_process(false)
 	var points: float=root.get_node("Scoreboard").points

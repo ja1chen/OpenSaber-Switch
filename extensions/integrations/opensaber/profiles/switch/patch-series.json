@@ -4,7 +4,7 @@
     {
       "path": "project.godot",
       "before_sha256": "a997cc5ef2504853083abde49a8e57740bc671e23ea69e807374161bba1ebc73",
-      "after_sha256": "0e0337ac7e8e23d93792e47582d3015c88ff3c28bbb7e167b6392e709381977e"
+      "after_sha256": "1958c8dd0ce589b5ae917e10e926beaac8539116b3ae87e1f3ccace73f70ad68"
     },
     {
       "path": "game/Constants.gd",
@@ -24,12 +24,12 @@
     {
       "path": "game/BeepSaber_Game.gd",
       "before_sha256": "fe85220d93d69c0ce15d02ebe99b4a820f1daba24f34afc4019b1a72b76053c8",
-      "after_sha256": "c789939676b712a65d35f4f864e2932d61756412ea1f1958929d7b873a37eec6"
+      "after_sha256": "43e7c64dd8c768af1ccdb7d5dfbc1fd3fe8f618d94e349d3418542ea79712c24"
     },
     {
       "path": "game/BeepSaber_Game.gd",
-      "before_sha256": "c789939676b712a65d35f4f864e2932d61756412ea1f1958929d7b873a37eec6",
-      "after_sha256": "18017239dd76874ae72846b31541dc6b55df2837d6c5e8a9401adc97eac828ef"
+      "before_sha256": "43e7c64dd8c768af1ccdb7d5dfbc1fd3fe8f618d94e349d3418542ea79712c24",
+      "after_sha256": "d7a4e0f81160def947eca7fa826d99ec5115eb149062d3af303e28bee1490f9e"
     },
     {
       "path": "game/Arc/Arc.gd",
@@ -119,12 +119,12 @@
     {
       "path": "game/BeepSaberMainMenu.gd",
       "before_sha256": "9b9994e1b976f687760eb862da897b7e3b4096ef504bf453938c7bbd25fda647",
-      "after_sha256": "9dc4b43b315c7932cc5886670d6a26771d3da03acd4e670b088b1a1fc435e1cb"
+      "after_sha256": "d4450c99e7ab7d4540d310cf2b5e6a25e3820ab7c5d09ec2df88994f3dc37c69"
     },
     {
       "path": "game/BeepSaberMainMenu.gd",
-      "before_sha256": "9dc4b43b315c7932cc5886670d6a26771d3da03acd4e670b088b1a1fc435e1cb",
-      "after_sha256": "e219274d46120ce8d10dcfba278155bfe57c5cb78cfa5387eb5e62caa74de566"
+      "before_sha256": "d4450c99e7ab7d4540d310cf2b5e6a25e3820ab7c5d09ec2df88994f3dc37c69",
+      "after_sha256": "56c993ca9a2f0c7f3bbfa7f9b53f1af6ceb9cb881074230f93a5a62753a07a39"
     },
     {
       "path": "game/scripts/PlayCountTable.gd",
@@ -133,13 +133,13 @@
     },
     {
       "path": "game/BeepSaber_Game.gd",
-      "before_sha256": "18017239dd76874ae72846b31541dc6b55df2837d6c5e8a9401adc97eac828ef",
-      "after_sha256": "f8154492604171b72f1bea8b63ff134cf2898ba793fe2281c44d1bcef6e62c91"
+      "before_sha256": "d7a4e0f81160def947eca7fa826d99ec5115eb149062d3af303e28bee1490f9e",
+      "after_sha256": "f5417c702b1014785df723c4f98330281da5cbbcaea3f57f92600fa8de2a4a9a"
     },
     {
       "path": "game/BeepSaberMainMenu.gd",
-      "before_sha256": "e219274d46120ce8d10dcfba278155bfe57c5cb78cfa5387eb5e62caa74de566",
-      "after_sha256": "1290f8ddde25fa31ec5809ba28985cab89852481359e7e697511ea38194b7439"
+      "before_sha256": "56c993ca9a2f0c7f3bbfa7f9b53f1af6ceb9cb881074230f93a5a62753a07a39",
+      "after_sha256": "ce4899e709ef78882e2e7c72cfa1957eb6573fb5d12ffe95a68f2acc1cdca5f2"
     },
     {
       "path": "game/scripts/GameState/MapSelection.gd",
@@ -148,8 +148,8 @@
     },
     {
       "path": "game/BeepSaberMainMenu.gd",
-      "before_sha256": "1290f8ddde25fa31ec5809ba28985cab89852481359e7e697511ea38194b7439",
-      "after_sha256": "6419fb0bd432301780429a9df61d64b1ec04a29f80c4568c0cc0786d9f142b0b"
+      "before_sha256": "ce4899e709ef78882e2e7c72cfa1957eb6573fb5d12ffe95a68f2acc1cdca5f2",
+      "after_sha256": "696a63ac7d0f7778e4c23d0363a08ecc080e87edc56100bb42400346103d1895"
     },
     {
       "path": "game/Settings.gd",
@@ -208,8 +208,8 @@
     },
     {
       "path": "game/BeepSaber_Game.gd",
-      "before_sha256": "f8154492604171b72f1bea8b63ff134cf2898ba793fe2281c44d1bcef6e62c91",
-      "after_sha256": "19f32534158ec497505e786843d03aa86e2f080c1057c72c3380060326cd03e7"
+      "before_sha256": "f5417c702b1014785df723c4f98330281da5cbbcaea3f57f92600fa8de2a4a9a",
+      "after_sha256": "4a0248f0619e49cdf62e9d2e44619aa901a37dd0c332151ee088b37c1d167f2d"
     },
     {
       "path": "game/Cuttable.gd",
@@ -228,8 +228,8 @@
     },
     {
       "path": "game/BeepSaber_Game.gd",
-      "before_sha256": "19f32534158ec497505e786843d03aa86e2f080c1057c72c3380060326cd03e7",
-      "after_sha256": "bc0b9f73ae26faf9a4540024a546cbcd480e818b1a541bc79f6a566dfcfc92c8"
+      "before_sha256": "4a0248f0619e49cdf62e9d2e44619aa901a37dd0c332151ee088b37c1d167f2d",
+      "after_sha256": "6771cf8483400b0291474adb5fc5f630485c0d8681b724ae5b774eaaef0f02df"
     },
     {
       "path": "game/scripts/GameState/Playing.gd",
@@ -353,8 +353,8 @@
     },
     {
       "path": "game/BeepSaberMainMenu.gd",
-      "before_sha256": "6419fb0bd432301780429a9df61d64b1ec04a29f80c4568c0cc0786d9f142b0b",
-      "after_sha256": "bf3856ad436beb4bbbcb7ba155e05db796d7de99b884f317cc113d2e2643f3e0"
+      "before_sha256": "696a63ac7d0f7778e4c23d0363a08ecc080e87edc56100bb42400346103d1895",
+      "after_sha256": "a33871ad47b4de0a4f2b3198ccb4254837060b39d11e2b4a0ea3acbe09663f61"
     },
     {
       "path": "game/Map.gd",
@@ -388,13 +388,13 @@
     },
     {
       "path": "game/BeepSaber_Game.gd",
-      "before_sha256": "bc0b9f73ae26faf9a4540024a546cbcd480e818b1a541bc79f6a566dfcfc92c8",
-      "after_sha256": "85f22619e1d854f21004ce6e6d6daa2d77a7be8a96f8253c79d068ad4c62081e"
+      "before_sha256": "6771cf8483400b0291474adb5fc5f630485c0d8681b724ae5b774eaaef0f02df",
+      "after_sha256": "f87da20922e0f99f05275e9798e8d95a25bc3315ded322be44c42f738b7f9a8d"
     },
     {
       "path": "game/BeepSaber_Game.gd",
-      "before_sha256": "85f22619e1d854f21004ce6e6d6daa2d77a7be8a96f8253c79d068ad4c62081e",
-      "after_sha256": "a2076c45489367796c00278831f8b16f268365c12e5cd49534e4cc1937e904ae"
+      "before_sha256": "f87da20922e0f99f05275e9798e8d95a25bc3315ded322be44c42f738b7f9a8d",
+      "after_sha256": "baab18f177300abf65ca7b050aaed9f78949543eacf054c7f4c730c1c3b2bba4"
     },
     {
       "path": "OQ_Toolkit/OQ_UI2D/scripts/OQ_UI2DCanvas.gd",
@@ -638,7 +638,7 @@
     }
   ],
   "implementation": "extensions/integrations/opensaber/profiles/switch/patches/switch.py",
-  "implementation_sha256": "26189563c9e8373e8799ba4068d97efdc4eff8bc38b46d5888635417a58467d6",
+  "implementation_sha256": "22022ebef86940607e2562529938edd0fe067adfc7828d80851643fc52618332",
   "validation": [
     "tests/compose/test_upstream_source.py",
     "tools/build.py test"

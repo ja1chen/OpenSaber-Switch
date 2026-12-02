@@ -66,7 +66,7 @@ for name in ['first_light','ember_drift','neon_tide']:
   shutil.copy2(clean,dst/info['_songFilename'])
   with (dst/'ORIGIN.txt').open('a') as f:f.write('\nSwitch 0.3 clean mix: stochastic hi-hats removed, random-noise snare replaced by a tonal backbeat. BPM, melody and exact duration unchanged. Reproduce: tools/generate_clean_audio.py. Not subjectively auditioned.\n')
 
-export=(REPO/'apps/switch/export_presets.cfg').read_text();export=export.replace('exclude_filter="','exclude_filter="catalog_*.gd,restored_controls.gd,catalog-fixtures/*,');export=re.sub(r'^include_filter=.*$', 'include_filter="songs/*/*.dat,songs/*/ORIGIN.txt,switch_adapter/intro/clip.frames,LICENSE-OpenSaberPlus.txt"',export,flags=re.M);(OUT/'export_presets.cfg').write_text(export)
+export=(REPO/'apps/switch/export_presets.cfg').read_text();export=export.replace('exclude_filter="','exclude_filter="catalog_*.gd,restored_controls.gd,catalog-fixtures/*,');export=re.sub(r'^include_filter=.*$', 'include_filter="songs/*/*.dat,songs/*/ORIGIN.txt,LICENSE-OpenSaberPlus.txt"',export,flags=re.M);(OUT/'export_presets.cfg').write_text(export)
 # Exported imports get new UIDs. Keep the reviewed path references and avoid
 # dozens of stale imported-audio/texture UID warnings during native startup.
 for p in OUT.rglob('*'):

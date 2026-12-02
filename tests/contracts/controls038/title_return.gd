@@ -31,7 +31,7 @@ func _initialize():
  call_deferred("run")
 func run():
  game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
- while not game._startup_intro.finished:await frames(1)
+ while not game._startup_loading.finished:await frames(1)
  while not game.get_node("SwitchAdapter").initialized:await frames(1)
  game.menu._startup_preview_ready=false;game.menu.song_preview.stop()
  var controls=[game.menu.songs_menu,game.menu.get_node("SongInfo_Label"),game.pause_menu.ui_control.get_node("Label")]

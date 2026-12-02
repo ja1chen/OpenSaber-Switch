@@ -140,7 +140,7 @@ func run() -> void:
 	check(not decoder.prepare(directory, data, "../outside.dat", "", 120.0).ok, "runtime path escape refused")
 	# Exercise actual scene transition / stage initialization with self-authored audio.
 	var game = load("res://game/BeepSaber_Game.tscn").instantiate(); root.add_child(game)
-	while not game._startup_intro.finished: await process_frame
+	while not game._startup_loading.finished: await process_frame
 	game.set_physics_process(false)
 	var silence := AudioStreamWAV.new()
 	silence.format = AudioStreamWAV.FORMAT_16_BITS

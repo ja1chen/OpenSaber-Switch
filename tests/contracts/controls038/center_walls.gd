@@ -23,7 +23,7 @@ func run() -> void:
 	settings.save(); settings.hide_center_walls = false; settings.reload()
 	check(settings.hide_center_walls, "existing config without new key uses enabled default")
 	game = load("res://game/BeepSaber_Game.tscn").instantiate(); root.add_child(game)
-	while not game._startup_intro.finished: await frames(1)
+	while not game._startup_loading.finished: await frames(1)
 	game._settings_button(); await frames()
 	var panel = game.settings_panel
 	var toggle: CheckButton = panel.hide_center_walls_control

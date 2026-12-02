@@ -36,4 +36,4 @@ Godot 内置 CA 证书集合的原始文件保存在 `godot/bundled/certs/ca-bun
 
 构建导出应携带许可证及版权声明；仓库文档中的链接不能自动替代每个组件要求的随包材料。`SHA256SUMS.txt` 用于检查本目录材料的完整性，不证明授权已齐备。工具链源码补丁来源也不构成完整的源码到二进制认证。
 
-本集合不证明启动片段和上游媒体资源已经获准分发，不审核平台认证或商标授权。Mesa 26 逐组件版权覆盖、资源来源和历史构建工具的许可问题仍见根目录 `THIRD_PARTY_NOTICES.md`。参见 [Godot 官方分发许可说明](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)。
+本集合的许可覆盖范围见根目录 `THIRD_PARTY_NOTICES.md`，其中记录 Mesa 26 逐组件版权、上游媒体来源和历史构建工具的许可问题。参见 [Godot 官方分发许可说明](https://docs.godotengine.org/en/stable/about/complying_with_licenses.html)。

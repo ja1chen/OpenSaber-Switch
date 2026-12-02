@@ -111,7 +111,7 @@ func exercise()->void:
 	bridge._camera_physics(1.0/60)
 	check(not game.left_saber.visible and not game.left_controller.get_meta("switch_pose_valid",true),"IMU timeout still disables invalid orientation")
 	# Pause Y uses the same mode cycle on the independent Mac IMU path.
-	game._startup_intro.finished = true
+	game._startup_loading.finished = true
 	game.gamestate = game.gamestate_paused; bridge.previous_state = game.gamestate
 	now = Time.get_ticks_msec()
 	bridge.camera_motion = CameraMotion.new()

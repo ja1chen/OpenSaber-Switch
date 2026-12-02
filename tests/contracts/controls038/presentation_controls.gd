@@ -53,7 +53,7 @@ func run() -> void:
   check(Policy.allows_url("https://cdn.beatsaver.com/"+hash_value+"."+ext,"cover"),"bounded online cover URL: "+ext)
  check(not Policy.allows_url("https://cdn.beatsaver.com/"+hash_value+".png?other=x","cover"),"cover URL bounds retained")
  game=load("res://game/BeepSaber_Game.tscn").instantiate();root.add_child(game)
- while not game._startup_intro.finished:await frames(1)
+ while not game._startup_loading.finished:await frames(1)
  bridge=game.get_node("SwitchAdapter")
  var style=bridge.tv_style
  var styled:=0

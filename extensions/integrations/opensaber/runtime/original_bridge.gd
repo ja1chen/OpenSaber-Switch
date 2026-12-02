@@ -654,7 +654,7 @@ func _process(dt: float) -> void:
 			camera_metrics_frames = 0
 			camera_metrics_max_delta = 0.0
 	_update_spin_repeat(dt)
-	layer.visible = game._startup_intro.finished
+	layer.visible = game._startup_loading.finished
 	var now_usec := Time.get_ticks_usec()
 	var wall_dt := float(now_usec - last_frame_usec) / 1000000.0 if last_frame_usec > 0 else dt
 	last_frame_usec = now_usec
@@ -824,7 +824,7 @@ func _handle_settings_spin(event: InputEvent) -> bool:
 
 func _input(event: InputEvent) -> void:
 	if not initialized: return
-	if not game._startup_intro.finished:
+	if not game._startup_loading.finished:
 		get_viewport().set_input_as_handled()
 		return
 	if game._map_start_in_progress:

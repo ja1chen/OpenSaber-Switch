@@ -75,7 +75,7 @@ func _ensure_status(game: Node) -> void:
 func _menu_available() -> bool:
 	if not is_instance_valid(_game): return false
 	var bridge := _game.get_node("SwitchAdapter")
-	return _game._startup_intro.finished and bridge.initialized and _game.gamestate == _game.gamestate_mapselection and not _game.map_source_dialogs.visible and not bridge.lan_panel.visible
+	return _game._startup_loading.finished and bridge.initialized and _game.gamestate == _game.gamestate_mapselection and not _game.map_source_dialogs.visible and not bridge.lan_panel.visible
 
 func _process(_delta: float) -> void:
 	_update_status()
@@ -171,7 +171,7 @@ func begin(game: Node) -> bool:
 	# Keep the song selection visible and show status before synchronous file IO.
 	await _draw_frame()
 	record_stage("menu_wait",_started_usec)
-	while (not prepared or not game._startup_intro.finished) and not cancelled: await get_tree().process_frame
+	while (not prepared or not game._startup_loading.finished) and not cancelled: await get_tree().process_frame
 	if cancelled: return false
 	_update_status()
 	await _draw_frame()

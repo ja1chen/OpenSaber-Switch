@@ -22,10 +22,10 @@ These references identify the licenses and provenance retained with the project.
 
 - Third-party licenses remain applicable to their components, including modified copies. A project license does not replace these terms or grant rights to unrelated music, images, trademarks or platform software.
 - Roboto and Roboto Mono use Apache-2.0: see [font notices](docs/licenses/Font-notices.txt) and [license](docs/licenses/Roboto-Apache-2.0.txt). Noto fonts remain under OFL, including the retained renamed UI derivative.
-- The startup clip's [source record](apps/switch/assets/intro/SOURCE.json) identifies user-supplied AI-generated visuals and audio. The generation service and applicable redistribution terms have not been documented. Retained upstream images and sound effects also need asset-specific provenance; the upstream README describes its MIT grant as covering source code. These assets must not be described as project-owned MIT media without supporting permission.
+- Retained upstream images and sound effects need asset-specific provenance; the upstream README describes its MIT grant as covering source code. These assets must not be described as project-owned MIT media without supporting permission.
 - The [native collection](docs/licenses/native/README.md) distinguishes current dependencies from retained notices for older builds. Mesa 20 notices alone do not establish coverage of Mesa 26.2.4. Preserve current component copyrights and applicable license texts when distributing the NRO.
 - Historical `nsp-builder4` code is not a current dependency. Publishing full Git history still publishes its GPL-licensed hacBrewPack and Apache-licensed mbedTLS sources. Their original terms remain in force; compatibility of that historical combination has not been established by this project's license. Removing the current directory does not remove it from history.
-- Downloading a song does not grant redistribution rights. The included original songs do not license external songs or the startup audio.
+- Downloading a song does not grant redistribution rights. The included original songs do not license external songs.
 
 ## 简体中文
 
@@ -47,7 +47,7 @@ These references identify the licenses and provenance retained with the project.
 
 - 第三方组件及其修改副本继续遵循自身条款。项目许可证不替代这些条款，也不授予无关音乐、图片、商标或平台软件的权利。
 - Roboto 和 Roboto Mono 采用 Apache-2.0，见[字体声明](docs/licenses/Font-notices.txt)及[许可](docs/licenses/Roboto-Apache-2.0.txt)。Noto 字体及保留的改名 UI 衍生字体仍采用 OFL。
-- 启动片段的[来源记录](apps/switch/assets/intro/SOURCE.json)记录画面和音频为用户提供的 AI 生成素材，尚未记录生成服务及适用的再分发条款。保留的上游图片、音效也需要资源层面的来源依据；上游 README 将 MIT 授权描述为覆盖源码。在取得依据前，不将这些资源声明为项目自有 MIT 媒体。
+- 保留的上游图片、音效也需要资源层面的来源依据；上游 README 将 MIT 授权描述为覆盖源码。在取得依据前，不将这些资源声明为项目自有 MIT 媒体。
 - [原生声明集合](docs/licenses/native/README.md)区分当前依赖与保留的旧构建声明。Mesa 20 声明不能单独证明覆盖 Mesa 26.2.4。分发 NRO 时需保留当前组件的版权及适用许可文本。
 - 历史 `nsp-builder4` 不是当前依赖，但公开完整 Git 历史仍会公开其中 GPL 授权的 hacBrewPack 和 Apache 授权的 mbedTLS 源码。原有条款继续适用；项目许可证不证明该历史组合兼容。删除当前目录不等于移除历史。
-- 歌曲下载不产生再分发授权。内置原创歌曲的许可不覆盖外部歌曲或启动音频。
+- 歌曲下载不产生再分发授权。内置原创歌曲的许可不覆盖外部歌曲。

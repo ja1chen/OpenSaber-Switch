@@ -102,8 +102,8 @@ def apply(OUT, REPO, GAME_VERSION, EXCLUDE):
      s=re.sub(r'^@onready var (cube_template).*\n','',s,flags=re.M)
      s=s.replace('\tif not vr.inVR:\n\t\txr_origin.add_child(preload("res://OQ_Toolkit/OQ_ARVROrigin/Feature_VRSimulator.tscn").instantiate())\n','')
      s=s.replace('.presize(100)', '.presize(16)',1).replace('.presize(100)', '.presize(8)',1)
-     s=sub(s,'var _in_wall := false','var _in_wall := false\nvar _startup_intro = preload("res://switch_adapter/startup_intro.gd").new()\nvar _map_start_in_progress := false\nvar _render_preparation = preload("res://switch_adapter/render_preparation.gd").new()')
-     s=sub(s,'func _ready() -> void:\n','func _ready() -> void:\n\t_startup_intro.name = "StartupIntro"\n\tadd_child(_startup_intro)\n\tadd_child(_render_preparation)\n\t$pre_renderer.process_mode = Node.PROCESS_MODE_DISABLED\n')
+     s=sub(s,'var _in_wall := false','var _in_wall := false\nvar _startup_loading = preload("res://switch_adapter/startup_loading.gd").new()\nvar _map_start_in_progress := false\nvar _render_preparation = preload("res://switch_adapter/render_preparation.gd").new()')
+     s=sub(s,'func _ready() -> void:\n','func _ready() -> void:\n\t_startup_loading.name = "StartupLoading"\n\tadd_child(_startup_loading)\n\tadd_child(_render_preparation)\n\t$pre_renderer.process_mode = Node.PROCESS_MODE_DISABLED\n')
      s=sub(s,'func start_map(info: MapInfo, map_difficulty: DifficultyInfo) -> void:\n','''func start_map(info: MapInfo, map_difficulty: DifficultyInfo) -> void:
 	if Engine.has_singleton("NXMotion") and not get_node("SwitchAdapter").can_start(): return
 	if _map_start_in_progress: return
@@ -216,11 +216,11 @@ func overlaps_center_lanes() -> bool:
 func _preview_menu_visible() -> bool:
 	if not beepsaber_game.is_node_ready(): return false
 	var bridge := beepsaber_game.get_node("SwitchAdapter")
-	return beepsaber_game._startup_intro.finished and bridge.initialized and is_visible_in_tree() and beepsaber_game.main_menu.is_visible_in_tree() and beepsaber_game.gamestate == beepsaber_game.gamestate_mapselection and not beepsaber_game._map_start_in_progress and not beepsaber_game.map_source_dialogs.visible and not bridge.lan_panel.visible
+	return beepsaber_game._startup_loading.finished and bridge.initialized and is_visible_in_tree() and beepsaber_game.main_menu.is_visible_in_tree() and beepsaber_game.gamestate == beepsaber_game.gamestate_mapselection and not beepsaber_game._map_start_in_progress and not beepsaber_game.map_source_dialogs.visible and not bridge.lan_panel.visible
 
 func _enable_preview_after_startup() -> void:
 	# Child menu ready/playlist selection precedes the parent's TV setup and
-	# the splash fade. Wait for a completed menu draw, not an elapsed timeout.
+	# resource preparation. Wait for a completed menu draw, not an elapsed timeout.
 	while not _startup_preview_ready:
 		while not _preview_menu_visible(): await get_tree().process_frame
 		if DisplayServer.get_name() == "headless": await get_tree().process_frame
@@ -245,7 +245,7 @@ func _play_selected_song_preview() -> void:
 		($song_prev/stop_prev as Timer).start(maxf(0.1, map.preview_duration))
 '''
      s=func(s,'_on_stop_prev_timeout','func _on_stop_prev_timeout() -> void:\n\tsong_preview.stop()')
-     s=s.replace('\tawait keyboard.ready','\t_bg_img_loader.set_intro_paused(true)\n\tadd_child(_bg_img_loader)\n\tif not keyboard.is_node_ready(): await keyboard.ready')
+     s=s.replace('\tawait keyboard.ready','\t_bg_img_loader.set_startup_paused(true)\n\tadd_child(_bg_img_loader)\n\tif not keyboard.is_node_ready(): await keyboard.ready')
      s=re.sub(r'\tif song_uploader_ref.*?\n\t\$version', '\t$upload_url.text = "Local songs + online catalog"\n\t$version',s,flags=re.S)
      s=s.replace('\tget_tree().quit()', '\tget_tree().call_group("switch_feedback", "request_exit")')
      s=s.replace('func _text_input_enter(_text: String)', 'func _text_input_enter(_text: String = "")')
