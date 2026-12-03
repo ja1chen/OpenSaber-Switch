@@ -1,4 +1,4 @@
-# OpenSaber Motion 电视界面规范
+# OpenSaber Switch 电视界面规范
 
 样式入口是 `extensions/integrations/opensaber/runtime/tv_style.gd`，
 场景接入在 `extensions/integrations/opensaber/runtime/original_bridge.gd`；固定 upstream 不直接修改。

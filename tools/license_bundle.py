@@ -32,7 +32,7 @@ def collect(root: Path) -> dict[str, bytes]:
             paths.append(relative)
     result = {'licenses/' + p.as_posix(): (root / p).read_bytes() for p in paths}
     result['licenses/README.txt'] = (
-        'OpenSaber Motion redistribution notices\n\n'
+        'OpenSaber Switch redistribution notices\n\n'
         'THIRD_PARTY_NOTICES.md maps component sources, licenses and unresolved '
         'provenance. Original copyright and license texts follow repository paths '
         'inside this directory. Inclusion does not certify rights to every asset.\n'

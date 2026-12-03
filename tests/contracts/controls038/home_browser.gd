@@ -89,7 +89,7 @@ func run() -> void:
 	check(delete_rect.position.x-refresh_rect.end.x >= 8.0 and play_rect.position.x-delete_rect.end.x >= 8.0, "home actions are ordered Refresh, Delete, Play with gaps")
 	check(browser.tab_key_left.text == "L" and browser.tab_key_right.text == "R", "shoulder keys flank tabs")
 	check(browser.footer.is_visible_in_tree() and browser.stick_icon.is_visible_in_tree() and browser.stick_hint.is_visible_in_tree() and browser.vertical_icon.is_visible_in_tree() and browser.horizontal_icon.is_visible_in_tree() and browser.accept_icon.is_visible_in_tree() and browser.cancel_icon.is_visible_in_tree(), "shared footer displays stick, arrow and A/B icons")
-	check(browser.version_label.get_global_rect().position.x < 40 and browser.version_label.text == "OpenSaber Motion", "project name is at bottom left")
+	check(browser.version_label.get_global_rect().position.x < 40 and browser.version_label.text == "OpenSaber Switch", "project name is at bottom left")
 	check(browser.stick_icon.get_global_rect().position.x >= 900 and browser.cancel_hint.get_global_rect().end.x <= 1240, "controller hints stay outside the central stage")
 	var has_footer_panel := false
 	for child in browser.footer.get_children():

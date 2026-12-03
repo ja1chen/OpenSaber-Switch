@@ -1,8 +1,8 @@
-# OpenSaber Motion
+# OpenSaber Switch
 
 [English](README.md) | [第三方声明](THIRD_PARTY_NOTICES.md)
 
-OpenSaber Motion 是基于 [Open Saber / BeepSaber](https://github.com/leandrodreamer/BeepSaber) 的 Nintendo Switch 自制游戏适配项目，提供 Joy-Con 体感控制，并可通过 iPhone 辅助应用 Saber Cam 跟踪头部和双手。项目建立在上游节奏游戏、Godot NX 和 Mesa Switch 之上；本仓库维护 Switch 集成、手柄与摄像头输入、电视界面和可复现构建配方，不将底层游戏引擎或图形驱动作为本项目原创。
+OpenSaber Switch 是基于 [Open Saber / BeepSaber](https://github.com/leandrodreamer/BeepSaber) 的 Nintendo Switch 自制游戏适配项目，提供 Joy-Con 体感控制，并可通过 iPhone 辅助应用 Saber Cam 跟踪头部和双手。项目建立在上游节奏游戏、Godot NX 和 Mesa Switch 之上；本仓库维护 Switch 集成、手柄与摄像头输入、电视界面和可复现构建配方，不将底层游戏引擎或图形驱动作为本项目原创。
 
 ## 上游基础与本项目贡献
 

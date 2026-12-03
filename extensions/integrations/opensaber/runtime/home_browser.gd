@@ -310,7 +310,7 @@ func _process(delta: float) -> void:
 	_refresh_saber_cam()
 	if toolbar.visible:
 		var current := current_tab()
-		version_label.text = "OpenSaber Motion"
+		version_label.text = "OpenSaber Switch"
 		settings_note.text = "Apply saves | L/R cancels" if current == 2 else ""
 		var focused := get_viewport().gui_get_focus_owner()
 		if current == 0 and not bridge.game.highscore_keyboard.visible and not menu.playlist_selector.get_popup().visible:

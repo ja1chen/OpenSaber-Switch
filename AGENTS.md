@@ -1,4 +1,4 @@
-# OpenSaber Motion
+# OpenSaber Switch
 
 开始工作前阅读 [README.zh-CN.md](README.zh-CN.md)。体感、谱面和启动等专项说明见 `docs/`；修改相关功能时应遵守并维护对应文档。
 

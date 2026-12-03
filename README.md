@@ -1,8 +1,8 @@
-# OpenSaber Motion
+# OpenSaber Switch
 
 [简体中文](README.zh-CN.md) | [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-OpenSaber Motion is a Nintendo Switch homebrew adaptation of [Open Saber / BeepSaber](https://github.com/leandrodreamer/BeepSaber), with Joy-Con motion controls and optional iPhone head and hand tracking through Saber Cam. It builds on the upstream rhythm game, Godot NX and Mesa Switch. This repository maintains the Switch integration, controller and camera input, TV interface, and reproducible build recipes; it does not implement the underlying game engine or graphics driver from scratch.
+OpenSaber Switch is a Nintendo Switch homebrew adaptation of [Open Saber / BeepSaber](https://github.com/leandrodreamer/BeepSaber), with Joy-Con motion controls and optional iPhone head and hand tracking through Saber Cam. It builds on the upstream rhythm game, Godot NX and Mesa Switch. This repository maintains the Switch integration, controller and camera input, TV interface, and reproducible build recipes; it does not implement the underlying game engine or graphics driver from scratch.
 
 ## Upstream foundations and project contributions
 
